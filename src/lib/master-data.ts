@@ -177,6 +177,10 @@ export function groupVenues(list: Stadium[]): Map<string, string[]> {
   for (const st of list) venues.set(venueName(st), [...(venues.get(venueName(st)) ?? []), st.id]);
   return venues;
 }
+/** この会場を本拠地とするクラブ。1つに決まらない会場（共用・その他・ユーザー登録）は null */
+export function homeClubOf(st: Stadium | undefined) {
+  return st?.clubs.length === 1 && T[st.clubs[0]] ? st.clubs[0] : null;
+}
 export function clubLabel(st: Stadium) {
   if (st.clubs.length) return st.clubs.map((c) => T[c].short).join("・");
   return st.custom ? "ユーザー登録" : "共用会場";

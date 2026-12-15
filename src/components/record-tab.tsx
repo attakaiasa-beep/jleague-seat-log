@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { AREAS, DISTS, LEAGUES, NEUTRAL, RESULTS, ROOFS, ROOF_ICON, T, TEAMS, TIERS, WEATHERS, WEATHER_ICON } from "@/lib/master-data";
+import { AREAS, DISTS, LEAGUES, NEUTRAL, RESULTS, ROOFS, ROOF_ICON, T, TEAMS, TIERS, WEATHERS, WEATHER_ICON, homeClubOf } from "@/lib/master-data";
 import { ROUGH_SEATS, ROUGH_SEAT_NAMES, seatGroupsOf } from "@/lib/seat-categories";
 import { FIRST_MATCH_DAY, judgeResult, todayStr } from "@/lib/stats";
 import type { MatchResult, NewVenue, NewWatchLog, StadiumMap, Weather } from "@/lib/types";
@@ -16,6 +16,8 @@ type Form = Omit<NewWatchLog, "hs" | "as" | "result" | "seatCategory" | "weather
   seat: string; seatFree: string;
   /** 大まかなエリアで指定する。seat には ROUGH_SEATS の名前が入る */
   rough: boolean;
+  /** 会場を自分で選んだ。以後はホームクラブを変えても会場を動かさない（特別開催・中立開催のため） */
+  stadiumPicked: boolean;
 };
 const FREE_SEAT = "__free";
 const SEAT_MODES = [{ k: "detail", label: "席種から選ぶ" }, { k: "rough", label: "大まかに選ぶ" }] as const;
@@ -23,7 +25,8 @@ const SEAT_MODES = [{ k: "detail", label: "席種から選ぶ" }, { k: "rough", 
 const DEFAULT_SEAT = { area: "メイン", tier: "1階中〜後列", seat: "", seatFree: "" } as const;
 
 function blankForm(myTeam: string, stadiumId: string): Form {
-  return { date: todayStr(), stadiumId, home: myTeam, away: TEAMS.find(t => t.id !== myTeam)!.id, hs: "", as: "", result: "", ...DEFAULT_SEAT, rough: false, weather: "", view: 0, roof: "屋根あり", distance: "標準", memo: "" };
+  const away = TEAMS.find(t => t.id !== myTeam)!.id;
+  return { date: todayStr(), stadiumId, stadiumPicked: false, home: myTeam, away, hs: "0", as: "0", result: judgeResult(myTeam, myTeam, away, 0, 0) ?? "", ...DEFAULT_SEAT, rough: false, weather: "", view: 0, roof: "屋根あり", distance: "標準", memo: "" };
 }
 
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
@@ -56,13 +59,26 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(p => ({ ...p, [k]: v }));
   // 対戦カードかスコアが変わったら勝敗を自動判定（手動で変更も可）
-  const setMatch = (patch: (p: Form) => Partial<Pick<Form, "home" | "away" | "hs" | "as" | "stadiumId">>) => setF(p => {
+  const setMatch = (patch: (p: Form) => Partial<Pick<Form, "home" | "away" | "hs" | "as" | "stadiumId" | "stadiumPicked">>) => setF(p => {
     const next = withStadium(p, { ...p, ...patch(p) });
+    // 会場だけが変わったときは、手動で選んだ勝敗を残す
+    if (next.home === p.home && next.away === p.away && next.hs === p.hs && next.as === p.as) return next;
     // 応援チームが出ない対戦カードに変えたら、前の勝敗は残さず「中立・なし」に戻す
     if ((next.home !== p.home || next.away !== p.away) && next.home !== myTeam && next.away !== myTeam) return { ...next, result: "" };
     if (next.hs === "" || next.as === "") return next;
     return { ...next, result: judgeResult(myTeam, next.home, next.away, +next.hs, +next.as) ?? next.result };
   });
+
+  // 本拠地とするクラブが1つに決まる会場なら、ホームにセットする（手動で変更も可）
+  const pickStadium = (stadiumId: string) => setMatch(p => {
+    const home = homeClubOf(stadiums[stadiumId]) ?? p.home;
+    // アウェイに選んでいたクラブがホームになるときは、ホームとアウェイを入れ替える
+    return { stadiumId, stadiumPicked: true, home, away: home === p.away ? p.home : p.away };
+  });
+  const pickTeam = (side: "home" | "away", id: string) => setMatch(p => ({
+    [side]: id,
+    ...(side === "home" && !p.stadiumPicked && !stadiums[p.stadiumId]?.clubs.includes(id) ? { stadiumId: T[id].home } : {}),
+  }));
 
   const seatGroups = seatGroupsOf(stadiums[f.stadiumId]);
   const pickSeat = (seat: string) => setF(p => ({ ...p, seat, area: seatGroups.find(g => g.seats.includes(seat))?.area ?? p.area }));
@@ -120,8 +136,8 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
           <label className="block"><span className="text-[12px] text-slate-500 font-bold">観戦日</span>
             <input type="date" min={FIRST_MATCH_DAY} max={todayStr()} value={f.date} onChange={e => set('date', e.target.value)} className={sel} required /></label>
           <div className="mt-3">
-            <span className="text-[12px] text-slate-500 font-bold">スタジアム <span className="font-medium">・ホームクラブを選ぶと自動で切り替わります</span></span>
-            <div className="mt-1"><StadiumPicker stadiums={stadiums} value={f.stadiumId} onChange={v => setF(p => withStadium(p, { ...p, stadiumId: v }))} venue={{ value: nv, onChange: setNv }} /></div>
+            <span className="text-[12px] text-slate-500 font-bold">スタジアム <span className="font-medium">・選ぶとホームクラブも切り替わります</span></span>
+            <div className="mt-1"><StadiumPicker stadiums={stadiums} value={f.stadiumId} onChange={pickStadium} venue={{ value: nv, onChange: setNv }} /></div>
           </div>
 
           <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 items-end">
@@ -131,7 +147,7 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
               <div key={x[0]}>
                 <span className="text-[12px] text-slate-500 font-bold">{x[2]}</span>
                 <div className="h-1.5 rounded-full mb-1 flex overflow-hidden"><span className="flex-1" style={{ background: T[f[x[0]]].c1 }} /><span className="flex-1" style={{ background: T[f[x[0]]].c2 }} /></div>
-                <select value={f[x[0]]} onChange={e => { const v = e.target.value; setMatch(p => ({ [x[0]]: v, ...(x[0] === "home" && p.stadiumId !== NEW_VENUE && !stadiums[p.stadiumId]?.clubs.includes(v) ? { stadiumId: T[v].home } : {}) })); }} className={sel + ' text-[15px]'} aria-label={`${x[2]}クラブ`}>
+                <select value={f[x[0]]} onChange={e => pickTeam(x[0], e.target.value)} className={sel + ' text-[15px]'} aria-label={`${x[2]}クラブ`}>
                   {LEAGUES.map(lg => (
                     <optgroup key={lg} label={lg}>
                       {TEAMS.filter(t => t.league === lg).map(t => <option key={t.id} value={t.id}>{t.short}{t.id === myTeam ? '（応援）' : ''}</option>)}
@@ -140,7 +156,7 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
                 </select>
                 <div className="flex items-center mt-2 bg-slate-50 rounded-xl border-2 border-slate-200">
                   <button type="button" onClick={() => scoreBtn(x[1], -1)} className="w-11 h-12 text-[22px] font-black text-slate-500" aria-label={`${x[2]}のスコアを1減らす`}>−</button>
-                  <input inputMode="numeric" value={f[x[1]]} onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 2); setMatch(() => ({ [x[1]]: v })); }} placeholder="-"
+                  <input inputMode="numeric" value={f[x[1]]} onFocus={e => e.target.select()} onChange={e => { const v = e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 2); setMatch(() => ({ [x[1]]: v })); }} placeholder="-"
                     className="num w-full text-center bg-transparent text-[28px] font-extrabold" aria-label={`${x[2]}のスコア`} />
                   <button type="button" onClick={() => scoreBtn(x[1], 1)} className="w-11 h-12 text-[22px] font-black text-slate-500" aria-label={`${x[2]}のスコアを1増やす`}>＋</button>
                 </div>
