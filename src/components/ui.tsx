@@ -5,12 +5,6 @@ import { T, WEATHER_ICON, WEATHER_TONE } from "@/lib/master-data";
 import type { Weather } from "@/lib/types";
 import { Icon } from "./icon";
 
-/** 背景色に対して読みやすい文字色 */
-export function textOn(hex: string) {
-  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? '#111111' : '#ffffff';
-}
-
 export function Stars({ v, s = 16, onChange }: { v: number; s?: number; onChange?: (v: number) => void }) {
   return (
     <div className="flex items-center gap-0.5" role={onChange ? 'radiogroup' : undefined} aria-label={`見やすさ ${v} / 5`}>

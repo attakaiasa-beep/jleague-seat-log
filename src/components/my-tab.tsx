@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
+import { textOn } from "@/lib/color";
 import { LEAGUES, LEAGUE_TABS, NEUTRAL, R, T, TEAMS, groupVenues, stadiumsOf, venueName } from "@/lib/master-data";
 import { isRoughSeat } from "@/lib/seat-categories";
-import { calcStats, fmtDate, shareText } from "@/lib/stats";
+import { calcStats, fmtDate } from "@/lib/stats";
 import type { Account, AccountNotice, League, StadiumMap, WatchLog } from "@/lib/types";
 import { AccountCard } from "./account-card";
 import { Icon } from "./icon";
-import { ShareCard } from "./share-card";
-import { Sheet, Stars, TeamChip, WeatherChip, textOn } from "./ui";
+import { SharePanel } from "./share-panel";
+import { Sheet, Stars, TeamChip, WeatherChip } from "./ui";
 
 type Props = {
   logs: WatchLog[];
@@ -26,7 +27,6 @@ type Props = {
 
 export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, account, notice, onConnect, onSignOut }: Props) {
   const [share, setShare] = useState<WatchLog | null>(null);
-  const [copied, setCopied] = useState<boolean | "ng">(false);
   const [conqLg, setConqLg] = useState<League>(() => stadiums[T[myTeam].home]?.league ?? "J1");
   const [err, setErr] = useState("");
   const closeShare = useCallback(() => setShare(null), []);
@@ -37,9 +37,6 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, accou
   const sorted = [...logs].sort((a, b) => b.date.localeCompare(a.date));
   const pct = (n: number) => stats.decided ? (n / stats.decided) * 100 : 0;
 
-  const copy = async (text: string) => {
-    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { setCopied("ng"); }
-  };
   const del = async (id: string) => {
     setErr("");
     try { await onDelete(id); } catch (e) { setErr(`削除できませんでした（${e instanceof Error ? e.message : e}）`); }
@@ -143,7 +140,7 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, accou
                   </div>
                 )}
                 <div className="flex gap-2 mt-3">
-                  <button onClick={() => { setShare(l); setCopied(false); }} className="flex-1 min-h-[44px] rounded-xl bg-[#14181f] text-white text-[14px] font-bold flex items-center justify-center gap-1.5">
+                  <button onClick={() => setShare(l)} className="flex-1 min-h-[44px] rounded-xl bg-[#14181f] text-white text-[14px] font-bold flex items-center justify-center gap-1.5">
                     <span className="num font-extrabold text-[16px]">𝕏</span>でシェア用カードを表示
                   </button>
                   <button onClick={() => del(l.id)} className="min-h-[44px] px-3 rounded-xl bg-slate-100 text-slate-500 text-[13px] font-bold" aria-label="このログを削除">削除</button>
@@ -160,20 +157,7 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, accou
       </footer>
 
       <Sheet open={!!share} onClose={closeShare} title="シェア用カード" dark>
-        {share && <>
-          <div className="-mx-2.5"><ShareCard stadiums={stadiums} log={share} /></div>
-          <p className="text-[13px] text-white/60 mt-3">画像として保存するには、このカードをスクリーンショットしてください。</p>
-          <pre className="mt-3 bg-white/5 rounded-xl p-3 text-[13px] whitespace-pre-wrap font-sans text-white/85">{shareText(share, stats, stadiums)}</pre>
-          <div className="grid grid-cols-2 gap-2 mt-3">
-            <button onClick={() => copy(shareText(share, stats, stadiums))} className="min-h-[48px] rounded-xl bg-white/10 font-bold flex items-center justify-center gap-1.5">
-              <Icon n={copied === true ? 'check' : 'copy'} s={16} />{copied === true ? 'コピーしました' : copied === 'ng' ? 'コピーできません' : '投稿文をコピー'}
-            </button>
-            <a href={'https://twitter.com/intent/tweet?text=' + encodeURIComponent(shareText(share, stats, stadiums))} target="_blank" rel="noopener noreferrer"
-              className="min-h-[48px] rounded-xl bg-white text-black font-black flex items-center justify-center gap-1.5">
-              𝕏 で投稿する<Icon n="ext" s={14} />
-            </a>
-          </div>
-        </>}
+        {share && <SharePanel key={share.id} log={share} stats={stats} stadiums={stadiums} />}
       </Sheet>
     </div>
   );

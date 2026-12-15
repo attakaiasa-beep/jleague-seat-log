@@ -52,4 +52,5 @@ npm run dev   # http://localhost:3000
 
 - `src/components/` 画面（`watch-log-app.tsx` が全体、`seats-tab` / `record-tab` / `my-tab` が各タブ）
 - `src/lib/store.ts` データの出入口。環境変数の有無で `supabase-store.ts` と `local-store.ts` を切り替える
+- `src/lib/card-image.ts` シェア用カードの画像（1200×675 の PNG）を Canvas で描く。HTML を画像化するライブラリは Safari で文字が欠けるので使わない
 - `prototype.html` 移植元の試作品
