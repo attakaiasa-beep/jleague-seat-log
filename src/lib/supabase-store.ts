@@ -10,7 +10,7 @@ type SeatRow = { area: Area; tier: Tier; seat_category: string; weather: Weather
 type ReviewRow = SeatRow & { id: string; watch_log_id: string | null; stadium_id: string; match_date: string; author_name: string };
 type LogRow = {
   id: string; match_date: string; stadium_id: string; home_team: string; away_team: string;
-  home_score: number; away_score: number; result: MatchResult; seat_reviews: SeatRow;
+  home_score: number; away_score: number; result: MatchResult | null; seat_reviews: SeatRow;
 };
 
 // created_by は公開していないので、列は必ず明示する（schema.sql の grant を参照）

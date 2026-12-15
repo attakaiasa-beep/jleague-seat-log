@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { AREAS, DISTS, LEAGUES, RESULTS, ROOFS, ROOF_ICON, T, TEAMS, TIERS, WEATHERS, WEATHER_ICON } from "@/lib/master-data";
+import { AREAS, DISTS, LEAGUES, NEUTRAL, RESULTS, ROOFS, ROOF_ICON, T, TEAMS, TIERS, WEATHERS, WEATHER_ICON } from "@/lib/master-data";
 import { seatGroupsOf } from "@/lib/seat-categories";
 import { FIRST_MATCH_DAY, judgeResult, todayStr } from "@/lib/stats";
 import type { MatchResult, NewVenue, NewWatchLog, StadiumMap, Weather } from "@/lib/types";
@@ -53,6 +53,8 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
   // 対戦カードかスコアが変わったら勝敗を自動判定（手動で変更も可）
   const setMatch = (patch: (p: Form) => Partial<Pick<Form, "home" | "away" | "hs" | "as" | "stadiumId">>) => setF(p => {
     const next = withStadium(p, { ...p, ...patch(p) });
+    // 応援チームが出ない対戦カードに変えたら、前の勝敗は残さず「中立・なし」に戻す
+    if ((next.home !== p.home || next.away !== p.away) && next.home !== myTeam && next.away !== myTeam) return { ...next, result: "" };
     if (next.hs === "" || next.as === "") return next;
     return { ...next, result: judgeResult(myTeam, next.home, next.away, +next.hs, +next.as) ?? next.result };
   });
@@ -67,7 +69,6 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
     if (!(f.date >= FIRST_MATCH_DAY && f.date <= todayStr())) return setErr("観戦日は、Jリーグ開幕（1993年5月15日）から今日までの日付にしてください");
     if (f.home === f.away) return setErr("ホームとアウェイに同じクラブは選べません");
     if (f.hs === "" || f.as === "") return setErr("スコアを入力してください");
-    if (!f.result) return setErr("応援チームの勝敗を選んでください");
     if (!f.weather) return setErr("当日の天気を選んでください");
     const seatCategory = f.seat === FREE_SEAT ? f.seatFree.trim() : f.seat;
     if (!seatCategory) return setErr(f.seat === FREE_SEAT ? "席種・詳細エリアを入力してください" : "席種・詳細エリアを選んでください");
@@ -82,7 +83,7 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
     try {
       const { date, home, away, area, tier, view, roof, distance } = f;
       const stadiumId = await onSubmit({
-        date, stadiumId: f.stadiumId, home, away, hs: +f.hs, as: +f.as, result: f.result,
+        date, stadiumId: f.stadiumId, home, away, hs: +f.hs, as: +f.as, result: f.result || null,
         area, tier, seatCategory, weather: f.weather, view, roof, distance, memo: f.memo.trim(),
       }, venue);
       setNv({ name: "", pref: "" });
@@ -136,9 +137,9 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
             ))}
           </div>
 
-          <p className="text-[12px] text-slate-500 font-bold mt-3 mb-1">応援チーム（{T[myTeam].short}）の勝敗 <span className="font-medium">・スコアから自動入力</span></p>
-          <Seg options={RESULTS} value={f.result} onChange={v => set('result', v)}
-            render={(o, on) => <span className="text-[18px] font-black" style={{ color: on ? '#fff' : o.c }}>{o.label}</span>} />
+          <p className="text-[12px] text-slate-500 font-bold mt-3 mb-1">応援チーム（{T[myTeam].short}）の勝敗 <span className="font-medium">・任意。出場した試合はスコアから自動入力</span></p>
+          <Seg options={[...RESULTS, NEUTRAL]} value={f.result} onChange={v => set('result', v)}
+            render={(o, on) => <span className={`font-black ${o.k ? "text-[18px]" : "text-[12px] whitespace-nowrap tracking-tight"}`} style={{ color: on ? '#fff' : o.c }}>{o.label}</span>} />
 
           <p className="text-[12px] text-slate-500 font-bold mt-3 mb-1">当日の天気</p>
           <Seg options={WEATHERS} value={f.weather} onChange={v => set('weather', v)} render={o => <span className="inline-flex items-center gap-1"><Icon n={WEATHER_ICON[o]} s={16} />{o}</span>} />

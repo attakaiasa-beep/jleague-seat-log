@@ -37,6 +37,7 @@ npm run dev   # http://localhost:3000
 
 - 最初の記録時に匿名ユーザーを発行する。マイページで Google と連携（`linkIdentity`）すると、ユーザー id はそのままで、別の端末からも同じ記録に戻れる。**連携しないままブラウザのデータを消すと戻れない。**
 - 連携先の Google アカウントに既に記録がある場合は、確認のうえ `issue_transfer` → Google ログイン → `claim_transfer` で、この端末の記録をそのアカウントへまとめる。
+- 勝敗は任意。応援チームが出ない試合などは `watch_logs.result` が null になり、観戦数と制覇数には数えるが、勝率の分母には入れない。
 - 応援クラブの設定はブラウザに保存する。
 - 席種・詳細エリアと天気は `seat_reviews` の `seat_category`（自由入力あり）と `weather` に入る。
 - クラブと会場は `src/lib/master-data.ts`、会場ごとの席種は `src/lib/seat-categories.ts` にある。直したら `npm run db:sql` で `supabase/` の SQL に反映し、`schema.sql` を再実行する。

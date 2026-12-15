@@ -186,6 +186,8 @@ export const RESULTS = [
   { k: "L", label: "敗", c: "#1d4ed8" },
 ] as const;
 export const R = Object.fromEntries(RESULTS.map((r) => [r.k, r])) as Record<MatchResult, (typeof RESULTS)[number]>;
+/** 勝敗を付けない試合の表示。k の空文字はフォーム上の値で、保存時は null になる */
+export const NEUTRAL = { k: "", label: "中立・なし", c: "#64748b" } as const;
 export const ROOF_ICON = { 屋根あり: "umbrella", 濡れる: "rain", 風向き次第: "wind" } as const satisfies Record<Roof, string>;
 export const WEATHER_ICON = { 晴れ: "sun", 曇り: "cloud", 雨: "rainy", 雪: "snow" } as const satisfies Record<Weather, string>;
 export const WEATHER_TONE: Record<Weather, string> = {

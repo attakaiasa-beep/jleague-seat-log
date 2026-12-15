@@ -30,10 +30,11 @@ create table if not exists public.watch_logs (
   away_team  text not null,
   home_score smallint not null check (home_score between 0 and 99),
   away_score smallint not null check (away_score between 0 and 99),
-  result     text not null check (result in ('W', 'D', 'L')), -- 応援チームから見た勝敗
+  result     text check (result in ('W', 'D', 'L')), -- 応援チームから見た勝敗。null は中立観戦など勝敗なし
   created_at timestamptz not null default now(),
   check (home_team <> away_team)
 );
+alter table public.watch_logs alter column result drop not null; -- 勝敗が必須だった版からの更新用
 create index if not exists watch_logs_user_idx on public.watch_logs (user_id, match_date);
 create index if not exists watch_logs_stadium_idx on public.watch_logs (stadium_id);
 

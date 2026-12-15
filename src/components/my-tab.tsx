@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { LEAGUES, LEAGUE_TABS, R, T, TEAMS, groupVenues, stadiumsOf, venueName } from "@/lib/master-data";
+import { LEAGUES, LEAGUE_TABS, NEUTRAL, R, T, TEAMS, groupVenues, stadiumsOf, venueName } from "@/lib/master-data";
 import { calcStats, fmtDate, shareText } from "@/lib/stats";
 import type { Account, AccountNotice, League, StadiumMap, WatchLog } from "@/lib/types";
 import { AccountCard } from "./account-card";
@@ -39,7 +39,7 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, accou
   const homeVenueCount = LEAGUES.reduce((n, lg) => n + leagueVenues[lg], 0);
   const me = T[myTeam];
   const sorted = [...logs].sort((a, b) => b.date.localeCompare(a.date));
-  const pct = (n: number) => stats.n ? (n / stats.n) * 100 : 0;
+  const pct = (n: number) => stats.decided ? (n / stats.decided) * 100 : 0;
 
   const copy = async (text: string) => {
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { setCopied("ng"); }
@@ -78,13 +78,14 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, accou
         </div>
         <div className="bg-[#14181f] text-white rounded-3xl p-4 shadow-xs">
           <p className="text-[13px] font-bold text-white/70">観戦勝率</p>
-          <p className="num text-[52px] font-extrabold leading-none mt-1 text-[#ffd60a]">{stats.rate}<span className="text-[20px]">%</span></p>
+          <p className="num text-[52px] font-extrabold leading-none mt-1 text-[#ffd60a]">{stats.rate ?? "–"}<span className="text-[20px]">%</span></p>
         </div>
         <div className="bg-white rounded-3xl p-4 shadow-xs col-span-2">
           <div className="flex items-baseline justify-between">
             <p className="text-[13px] font-bold text-slate-500">勝敗内訳</p>
             <p className="num text-[26px] font-extrabold"><span style={{ color: R.W.c }}>{stats.w}</span><span className="text-[15px] text-slate-500">勝 </span><span style={{ color: R.D.c }}>{stats.d}</span><span className="text-[15px] text-slate-500">分 </span><span style={{ color: R.L.c }}>{stats.l}</span><span className="text-[15px] text-slate-500">敗</span></p>
           </div>
+          {stats.neutral > 0 && <p className="text-[12px] text-slate-500 text-right">ほかに勝敗なし（中立観戦など）{stats.neutral}試合・勝率の対象外</p>}
           <div className="flex h-4 rounded-full overflow-hidden mt-2 bg-slate-100" role="img" aria-label={`${stats.w}勝${stats.d}分${stats.l}敗`}>
             <span style={{ width: pct(stats.w) + '%', background: R.W.c }} /><span style={{ width: pct(stats.d) + '%', background: R.D.c }} /><span style={{ width: pct(stats.l) + '%', background: R.L.c }} />
           </div>
@@ -124,11 +125,11 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, accou
         {err && <p className="text-red-700 bg-red-50 rounded-xl px-3 py-2 font-bold text-[14px]" role="alert">{err}</p>}
         {sorted.length === 0 && <p className="bg-white rounded-3xl p-6 text-center text-slate-500 font-bold">まだ記録がありません</p>}
         {sorted.map(l => {
-          const r = R[l.result];
+          const r = l.result ? R[l.result] : NEUTRAL;
           return (
             <article key={l.id} className="bg-white rounded-3xl shadow-xs overflow-hidden flex">
               <div className="w-14 shrink-0 grid place-items-center text-white" style={{ background: r.c }}>
-                <span className="text-[24px] font-black">{r.label}</span>
+                {l.result ? <span className="text-[24px] font-black">{r.label}</span> : <span className="text-[13px] font-black text-center leading-tight">勝敗<br />なし</span>}
               </div>
               <div className="flex-1 p-3.5">
                 <p className="text-[12px] text-slate-500 font-bold">{fmtDate(l.date)}・{venueName(stadiums[l.stadiumId])}</p>
