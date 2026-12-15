@@ -40,6 +40,7 @@ npm run dev   # http://localhost:3000
 - 勝敗は任意。応援チームが出ない試合などは `watch_logs.result` が null になり、観戦数と制覇数には数えるが、勝率の分母には入れない。
 - 応援クラブの設定はブラウザに保存する。
 - 席種・詳細エリアと天気は `seat_reviews` の `seat_category`（自由入力あり）と `weather` に入る。
+- 席種を覚えていない記録は、全会場共通の大まかな区分（`seat-categories.ts` の `ROUGH_SEATS`）で保存できる。区分名を `seat_category` に入れ、`area` は「エリア不明」、`tier` は「1階」も取りうる。エリア不明のレビューは俯瞰図のエリア別平均に入れない。
 - クラブと会場は `src/lib/master-data.ts`、会場ごとの席種は `src/lib/seat-categories.ts` にある。直したら `npm run db:sql` で `supabase/` の SQL に反映し、`schema.sql` を再実行する。
 - 味の素スタジアムは主催クラブで席種が違うため、`stadiums` では2件（FC東京ホーム／東京ヴェルディホーム）に分けている。`venue_group` が同じ会場は、制覇数・観戦ログ・シェア用カードで1会場として扱う。
 - セレッソ大阪のヤンマースタジアム長居のように、本拠地以外でホームゲームを開催する会場は `master-data.ts` の `SUB_HOME` でクラブと結び付ける。制覇数では本拠地と別の1会場として数える。

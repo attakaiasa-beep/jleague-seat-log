@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { AREAS, DISTS, LEAGUES, NEUTRAL, RESULTS, ROOFS, ROOF_ICON, T, TEAMS, TIERS, WEATHERS, WEATHER_ICON } from "@/lib/master-data";
-import { seatGroupsOf } from "@/lib/seat-categories";
+import { ROUGH_SEATS, ROUGH_SEAT_NAMES, seatGroupsOf } from "@/lib/seat-categories";
 import { FIRST_MATCH_DAY, judgeResult, todayStr } from "@/lib/stats";
 import type { MatchResult, NewVenue, NewWatchLog, StadiumMap, Weather } from "@/lib/types";
 import { Icon } from "./icon";
@@ -14,11 +14,16 @@ type Form = Omit<NewWatchLog, "hs" | "as" | "result" | "seatCategory" | "weather
   hs: string; as: string; result: MatchResult | ""; weather: Weather | "";
   /** 席種ドロップダウンの値。FREE_SEAT のときは seatFree の入力を使う */
   seat: string; seatFree: string;
+  /** 大まかなエリアで指定する。seat には ROUGH_SEATS の名前が入る */
+  rough: boolean;
 };
 const FREE_SEAT = "__free";
+const SEAT_MODES = [{ k: "detail", label: "席種から選ぶ" }, { k: "rough", label: "大まかに選ぶ" }] as const;
+/** 席種から選ぶときのエリアと階層の初期値 */
+const DEFAULT_SEAT = { area: "メイン", tier: "1階中〜後列", seat: "", seatFree: "" } as const;
 
 function blankForm(myTeam: string, stadiumId: string): Form {
-  return { date: todayStr(), stadiumId, home: myTeam, away: TEAMS.find(t => t.id !== myTeam)!.id, hs: "", as: "", result: "", area: "メイン", tier: "1階中〜後列", seat: "", seatFree: "", weather: "", view: 0, roof: "屋根あり", distance: "標準", memo: "" };
+  return { date: todayStr(), stadiumId, home: myTeam, away: TEAMS.find(t => t.id !== myTeam)!.id, hs: "", as: "", result: "", ...DEFAULT_SEAT, rough: false, weather: "", view: 0, roof: "屋根あり", distance: "標準", memo: "" };
 }
 
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
@@ -38,9 +43,9 @@ type Props = {
   onSubmit: (log: NewWatchLog, venue: NewVenue | null) => Promise<string>;
 };
 
-/** 会場が変わったら、前の会場の席種は選び直してもらう */
+/** 会場が変わったら、前の会場の席種は選び直してもらう。大まかな区分は全会場共通なので残す */
 function withStadium(prev: Form, next: Form): Form {
-  return prev.stadiumId === next.stadiumId ? next : { ...next, seat: "", seatFree: "" };
+  return prev.rough || prev.stadiumId === next.stadiumId ? next : { ...next, seat: "", seatFree: "" };
 }
 
 export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props) {
@@ -61,6 +66,12 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
 
   const seatGroups = seatGroupsOf(stadiums[f.stadiumId]);
   const pickSeat = (seat: string) => setF(p => ({ ...p, seat, area: seatGroups.find(g => g.seats.includes(seat))?.area ?? p.area }));
+  const pickRough = (name: string) => {
+    const { area, tier } = ROUGH_SEATS.find(s => s.name === name)!;
+    setF(p => ({ ...p, seat: name, area, tier }));
+  };
+  // 大まかな区分の「エリア不明」などは席種側の選択肢にないので、切り替えたら選び直してもらう
+  const setRough = (rough: boolean) => setF(p => p.rough === rough ? p : { ...p, ...DEFAULT_SEAT, rough });
 
   const sel = "w-full appearance-none bg-slate-50 border-2 border-slate-200 rounded-xl px-3 py-2.5 font-bold";
   const submit = async (e: FormEvent) => {
@@ -71,7 +82,7 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
     if (f.hs === "" || f.as === "") return setErr("スコアを入力してください");
     if (!f.weather) return setErr("当日の天気を選んでください");
     const seatCategory = f.seat === FREE_SEAT ? f.seatFree.trim() : f.seat;
-    if (!seatCategory) return setErr(f.seat === FREE_SEAT ? "席種・詳細エリアを入力してください" : "席種・詳細エリアを選んでください");
+    if (!seatCategory) return setErr(f.rough ? "大まかなエリアを選んでください" : f.seat === FREE_SEAT ? "席種・詳細エリアを入力してください" : "席種・詳細エリアを選んでください");
     if (seatCategory.length > 40 || f.memo.length > 140) return setErr("席種は40文字、メモは140文字までにしてください");
     if (!f.view) return setErr("見やすさを★で評価してください");
     const venue = f.stadiumId === NEW_VENUE ? { name: nv.name.trim(), pref: nv.pref.trim() } : null;
@@ -87,7 +98,7 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
         area, tier, seatCategory, weather: f.weather, view, roof, distance, memo: f.memo.trim(),
       }, venue);
       setNv({ name: "", pref: "" });
-      setF(blankForm(myTeam, stadiumId));
+      setF({ ...blankForm(myTeam, stadiumId), rough: f.rough }); // 過去の試合を続けて入力しやすいように残す
     } catch (e) {
       setErr(`保存できませんでした。入力内容は残っています（${e instanceof Error ? e.message : e}）`);
     } finally {
@@ -146,27 +157,38 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
         </Field>
 
         <Field label="座席">
-          <label htmlFor="seat" className="block text-[12px] text-slate-500 font-bold mb-1">席種・詳細エリア <span className="font-medium">・選ぶとエリアも切り替わります</span></label>
-          <div className="relative">
-            <select id="seat" value={f.seat} onChange={e => pickSeat(e.target.value)} className={sel + ' pr-9'}>
-              <option value="" disabled>選択してください</option>
-              {seatGroups.map(g => (
-                <optgroup key={g.label} label={g.label}>
-                  {g.seats.map(s => <option key={s} value={s}>{s}</option>)}
-                </optgroup>
-              ))}
-              <option value={FREE_SEAT}>その他（自由入力）</option>
-            </select>
-            <Icon n="chev" className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500" />
-          </div>
-          {f.seat === FREE_SEAT && (
-            <input value={f.seatFree} onChange={e => set('seatFree', e.target.value.slice(0, 40))} placeholder="席種・エリア名（例：バックスタンド立見）"
-              className="mt-2 w-full bg-white border-2 border-slate-200 rounded-xl px-3 py-2.5 font-bold" aria-label="席種・詳細エリア名" />
+          <Seg options={SEAT_MODES} value={f.rough ? "rough" : "detail"} onChange={v => setRough(v === "rough")} render={o => o.label} />
+          {f.rough ? (
+            <div className="mt-3">
+              <p className="text-[12px] text-slate-500 font-bold mb-1">大まかなエリア <span className="font-medium">・覚えている範囲で選べます</span></p>
+              <Seg options={ROUGH_SEAT_NAMES} value={f.seat} onChange={pickRough} cols={2}
+                render={o => o.split(/ |(?=（)/).map(t => <span key={t} className="inline-block mx-0.5">{t}</span>)} />
+            </div>
+          ) : (
+            <div className="mt-3">
+              <label htmlFor="seat" className="block text-[12px] text-slate-500 font-bold mb-1">席種・詳細エリア <span className="font-medium">・選ぶとエリアも切り替わります</span></label>
+              <div className="relative">
+                <select id="seat" value={f.seat} onChange={e => pickSeat(e.target.value)} className={sel + ' pr-9'}>
+                  <option value="" disabled>選択してください</option>
+                  {seatGroups.map(g => (
+                    <optgroup key={g.label} label={g.label}>
+                      {g.seats.map(s => <option key={s} value={s}>{s}</option>)}
+                    </optgroup>
+                  ))}
+                  <option value={FREE_SEAT}>その他（自由入力）</option>
+                </select>
+                <Icon n="chev" className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500" />
+              </div>
+              {f.seat === FREE_SEAT && (
+                <input value={f.seatFree} onChange={e => set('seatFree', e.target.value.slice(0, 40))} placeholder="席種・エリア名（例：バックスタンド立見）"
+                  className="mt-2 w-full bg-white border-2 border-slate-200 rounded-xl px-3 py-2.5 font-bold" aria-label="席種・詳細エリア名" />
+              )}
+              <p className="text-[12px] text-slate-500 font-bold mt-3 mb-1">エリア</p>
+              <Seg options={AREAS} value={f.area} onChange={v => set('area', v)} cols={2} />
+              <p className="text-[12px] text-slate-500 font-bold mt-3 mb-1">階層</p>
+              <Seg options={TIERS} value={f.tier} onChange={v => set('tier', v)} />
+            </div>
           )}
-          <p className="text-[12px] text-slate-500 font-bold mt-3 mb-1">エリア</p>
-          <Seg options={AREAS} value={f.area} onChange={v => set('area', v)} cols={2} />
-          <p className="text-[12px] text-slate-500 font-bold mt-3 mb-1">階層</p>
-          <Seg options={TIERS} value={f.tier} onChange={v => set('tier', v)} />
         </Field>
 
         <Field label="見やすさ" hint={f.view ? ['', 'かなり見づらい', 'やや見づらい', 'ふつう', '見やすい', '最高'][f.view] : 'タップで評価'}>

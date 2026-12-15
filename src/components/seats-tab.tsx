@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { AREAS, DIST_TONE, ROOFS, ROOF_ICON, ROOF_TONE, TIERS, WEATHERS, WEATHER_ICON, clubLabel, venueName } from "@/lib/master-data";
-import { seatGroupsOf, seatNamesOf } from "@/lib/seat-categories";
+import { AREAS, DIST_TONE, ROOFS, ROOF_ICON, ROOF_TONE, TIERS, UNKNOWN_AREA, WEATHERS, WEATHER_ICON, clubLabel, venueName } from "@/lib/master-data";
+import { ROUGH_SEAT_NAMES, isRoughSeat, seatGroupsOf, seatNamesOf } from "@/lib/seat-categories";
 import { fmtDate } from "@/lib/stats";
 import type { Area, Review, StadiumMap, Tier, Weather } from "@/lib/types";
 import { Icon } from "./icon";
@@ -37,7 +37,7 @@ export function SeatsTab({ reviews, error, myLogIds, stadiums, stadiumId, setSta
   const seat = seatPick.stadiumId === stadiumId ? seatPick.seat : ALL;
 
   const inStadium = useMemo(() => reviews ?? [], [reviews]);
-  const seatNames = useMemo(() => seatNamesOf(st), [st]);
+  const seatNames = useMemo(() => [...seatNamesOf(st), ...ROUGH_SEAT_NAMES], [st]);
   const isFreeSeat = (s: string | null) => s !== null && !seatNames.includes(s);
   const seatCount = (s: string) => inStadium.filter(r => s === FREE_SEAT ? isFreeSeat(r.seatCategory) : r.seatCategory === s).length;
   const list = inStadium
@@ -51,6 +51,8 @@ export function SeatsTab({ reviews, error, myLogIds, stadiums, stadiumId, setSta
     const rs = inStadium.filter(r => r.area === a);
     return { a, n: rs.length, v: rs.length ? rs.reduce((s, r) => s + r.view, 0) / rs.length : 0 };
   });
+
+  const unknownArea = inStadium.filter(r => r.area === UNKNOWN_AREA).length;
 
   return (
     <div>
@@ -109,6 +111,7 @@ export function SeatsTab({ reviews, error, myLogIds, stadiums, stadiumId, setSta
               <div className="absolute right-1.5 top-1/2 w-3 h-7 -mt-3.5 border-2 border-r-0 border-white/70" />
             </div>
           </div>
+          {unknownArea > 0 && <p className="text-[12px] text-slate-500 mt-2">ほかに、エリア不明のレビューが{unknownArea}件あります</p>}
         </div>
       </section>
 
@@ -129,6 +132,9 @@ export function SeatsTab({ reviews, error, myLogIds, stadiums, stadiumId, setSta
                 {g.seats.map(s => <option key={s} value={s}>{s}（{seatCount(s)}）</option>)}
               </optgroup>
             ))}
+            <optgroup label="大まかなエリア（席種の記録なし）">
+              {ROUGH_SEAT_NAMES.map(s => <option key={s} value={s}>{s}（{seatCount(s)}）</option>)}
+            </optgroup>
             <option value={FREE_SEAT}>その他・自由入力（{seatCount(FREE_SEAT)}）</option>
           </select>
           <Icon n="chev" className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500" />
@@ -175,8 +181,10 @@ export function SeatsTab({ reviews, error, myLogIds, stadiums, stadiumId, setSta
           <article key={r.id} className={`bg-white rounded-3xl p-4 shadow-xs ${mine ? 'ring-2 ring-[#ffd60a]' : ''}`}>
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="text-[17px] font-black leading-snug">{r.area}{r.area.includes('ゴール裏') ? '' : 'スタンド'} <span className="text-slate-500 font-bold">{r.tier}</span></h3>
-                {r.seatCategory && <p className="text-[14px] font-bold text-[#0f3d2e] leading-snug">{r.seatCategory}</p>}
+                {isRoughSeat(r) ? <h3 className="text-[17px] font-black leading-snug">{r.seatCategory}</h3> : <>
+                  <h3 className="text-[17px] font-black leading-snug">{r.area}{r.area.includes('ゴール裏') ? '' : 'スタンド'} <span className="text-slate-500 font-bold">{r.tier}</span></h3>
+                  {r.seatCategory && <p className="text-[14px] font-bold text-[#0f3d2e] leading-snug">{r.seatCategory}</p>}
+                </>}
                 <p className="text-[12px] text-slate-500 mt-0.5">{fmtDate(r.date)}・{r.by}{mine && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-[#ffd60a] text-black font-bold">あなたの投稿</span>}</p>
               </div>
               <div className="text-right shrink-0">

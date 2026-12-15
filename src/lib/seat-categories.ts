@@ -1,4 +1,4 @@
-import type { SeatGroup, Stadium } from "./types";
+import type { Area, SeatGroup, SeatRating, Stadium, Tier } from "./types";
 
 // スタジアム固有の席種・詳細エリア。
 // 出典: 各クラブ公式サイトの「席種・価格」「席割図」（2026-12-16 時点、2026/27シーズン）。
@@ -15,6 +15,30 @@ export const STANDARD_SEATS: SeatGroup[] = [
   { label: "ホームゴール裏", area: "ホームゴール裏", seats: ["ホームゴール裏"] },
   { label: "ビジターゴール裏", area: "ビジターゴール裏", seats: ["ビジターゴール裏"] },
 ];
+
+/** 細かい席種を覚えていないときの大まかな区分。全会場共通で、name を席種として保存する */
+export const ROUGH_SEATS: { name: string; area: Area; tier: Tier }[] = [
+  { name: "メインスタンド 1階席", area: "メイン", tier: "1階" },
+  { name: "メインスタンド 2階席以上", area: "メイン", tier: "2階以上" },
+  { name: "バックスタンド 1階席", area: "バック", tier: "1階" },
+  { name: "バックスタンド 2階席以上", area: "バック", tier: "2階以上" },
+  { name: "ホームゴール裏 1階席", area: "ホームゴール裏", tier: "1階" },
+  { name: "ホームゴール裏 2階席以上", area: "ホームゴール裏", tier: "2階以上" },
+  { name: "ビジターゴール裏 1階席", area: "ビジターゴール裏", tier: "1階" },
+  { name: "ビジターゴール裏 2階席以上", area: "ビジターゴール裏", tier: "2階以上" },
+  { name: "1階席（エリア不明）", area: "エリア不明", tier: "1階" },
+  { name: "2階席以上（エリア不明）", area: "エリア不明", tier: "2階以上" },
+];
+export const ROUGH_SEAT_NAMES = ROUGH_SEATS.map((s) => s.name);
+
+/** 大まかな区分で記録した座席か。区分名だけでエリアと階層が分かるので、表示では area・tier を重ねない */
+export function isRoughSeat(r: Pick<SeatRating, "area" | "tier" | "seatCategory">) {
+  return ROUGH_SEATS.some((s) => s.name === r.seatCategory && s.area === r.area && s.tier === r.tier);
+}
+/** シェア用カードなどに出す座席の場所 */
+export function seatPlace(r: Pick<SeatRating, "area" | "tier" | "seatCategory">) {
+  return isRoughSeat(r) ? r.seatCategory! : `${r.area} ${r.tier}`;
+}
 
 const main = (...seats: string[]): SeatGroup => ({ label: "メイン", area: "メイン", seats });
 const back = (...seats: string[]): SeatGroup => ({ label: "バック", area: "バック", seats });

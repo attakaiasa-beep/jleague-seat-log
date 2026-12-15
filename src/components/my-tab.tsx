@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { LEAGUES, LEAGUE_TABS, NEUTRAL, R, T, TEAMS, groupVenues, stadiumsOf, venueName } from "@/lib/master-data";
+import { isRoughSeat } from "@/lib/seat-categories";
 import { calcStats, fmtDate, shareText } from "@/lib/stats";
 import type { Account, AccountNotice, League, StadiumMap, WatchLog } from "@/lib/types";
 import { AccountCard } from "./account-card";
@@ -138,7 +139,7 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, accou
                   <TeamChip id={l.home} /><span className="num text-[22px] font-extrabold">{l.hs} - {l.as}</span><TeamChip id={l.away} />
                 </div>
                 <div className="flex items-center gap-2 mt-1.5 text-[13px] text-slate-600 flex-wrap">
-                  {l.weather && <WeatherChip w={l.weather} small />}{l.seatCategory && <span className="font-black text-slate-800">{l.seatCategory}</span>}<span className="font-bold">{l.area}・{l.tier}</span><Stars v={l.view} s={13} />
+                  {l.weather && <WeatherChip w={l.weather} small />}{l.seatCategory && <span className="font-black text-slate-800">{l.seatCategory}</span>}{!isRoughSeat(l) && <span className="font-bold">{l.area}・{l.tier}</span>}<Stars v={l.view} s={13} />
                 </div>
                 {l.memo && <p className="text-[14px] text-slate-700 mt-1.5 leading-relaxed">{l.memo}</p>}
                 <div className="flex gap-2 mt-3">

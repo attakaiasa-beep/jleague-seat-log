@@ -1,8 +1,8 @@
-import type { AREAS, DISTS, LEAGUES, OTHER, ROOFS, TIERS, WEATHERS } from "./master-data";
+import type { AREAS, DISTS, LEAGUES, OTHER, ROOFS, ROUGH_FIRST_TIER, TIERS, UNKNOWN_AREA, WEATHERS } from "./master-data";
 
 export type League = (typeof LEAGUES)[number] | typeof OTHER;
-export type Area = (typeof AREAS)[number];
-export type Tier = (typeof TIERS)[number];
+export type Area = (typeof AREAS)[number] | typeof UNKNOWN_AREA;
+export type Tier = (typeof TIERS)[number] | typeof ROUGH_FIRST_TIER;
 export type Roof = (typeof ROOFS)[number];
 export type Distance = (typeof DISTS)[number];
 export type Weather = (typeof WEATHERS)[number];
@@ -33,7 +33,7 @@ export type StadiumMap = Record<string, Stadium>;
 export type SeatRating = {
   area: Area;
   tier: Tier;
-  /** 席種・詳細エリア（自由入力もある）。null は項目追加前にデモモードで保存した記録だけ */
+  /** 席種・詳細エリア（自由入力や、大まかな区分の名前もある）。null は項目追加前にデモモードで保存した記録だけ */
   seatCategory: string | null;
   /** 当日の天気。null は項目追加前にデモモードで保存した記録だけ */
   weather: Weather | null;

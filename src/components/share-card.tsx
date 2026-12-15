@@ -2,6 +2,7 @@
 
 import { fmtDate, type Stats } from "@/lib/stats";
 import { NEUTRAL, R, T, venueName } from "@/lib/master-data";
+import { seatPlace } from "@/lib/seat-categories";
 import type { StadiumMap, WatchLog } from "@/lib/types";
 import { Icon } from "./icon";
 import { Stars } from "./ui";
@@ -34,7 +35,7 @@ export function ShareCard({ log, stats, myTeam, stadiums }: { log: WatchLog; sta
           <div className="bg-black/45 rounded-xl p-2.5">
             <p className="text-[11px] opacity-80">座席評価</p>
             <div className="mt-1"><Stars v={log.view} s={15} /></div>
-            <p className="text-[11px] opacity-90 mt-1 leading-tight">{log.area} {log.tier}<br />{log.roof}・ピッチ{log.distance}</p>
+            <p className="text-[11px] opacity-90 mt-1 leading-tight">{seatPlace(log)}<br />{log.roof}・ピッチ{log.distance}</p>
           </div>
         </div>
         <p className="text-[10px] opacity-70 text-right mt-2 font-bold">MY MATCHDAY LOG</p>

@@ -1,4 +1,5 @@
 import { LEAGUES, OTHER, R, T, groupVenues, venueName } from "./master-data";
+import { seatPlace } from "./seat-categories";
 import type { StadiumMap, WatchLog } from "./types";
 
 export function todayStr() {
@@ -33,5 +34,5 @@ export function judgeResult(myTeam: string, home: string, away: string, hs: numb
 
 export function shareText(log: WatchLog, stats: Stats, stadiums: StadiumMap) {
   const h = T[log.home], a = T[log.away], st = stadiums[log.stadiumId];
-  return `${fmtDate(log.date)} ${venueName(st)}\n${h.short} ${log.hs}-${log.as} ${a.short}（${log.result ? R[log.result].label : "中立観戦"}）\n座席：${log.area} ${log.tier} 見やすさ${"★".repeat(log.view)}${"☆".repeat(5 - log.view)}${stats.rate === null ? "" : `\n今季の観戦勝率 ${stats.rate}%（${stats.w}勝${stats.d}分${stats.l}敗）`}\n#Jリーグ #観戦ログ`;
+  return `${fmtDate(log.date)} ${venueName(st)}\n${h.short} ${log.hs}-${log.as} ${a.short}（${log.result ? R[log.result].label : "中立観戦"}）\n座席：${seatPlace(log)} 見やすさ${"★".repeat(log.view)}${"☆".repeat(5 - log.view)}${stats.rate === null ? "" : `\n今季の観戦勝率 ${stats.rate}%（${stats.w}勝${stats.d}分${stats.l}敗）`}\n#Jリーグ #観戦ログ`;
 }

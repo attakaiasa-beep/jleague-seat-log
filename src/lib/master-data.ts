@@ -183,6 +183,9 @@ export function clubLabel(st: Stadium) {
 
 export const AREAS = ["メイン", "バック", "ホームゴール裏", "ビジターゴール裏"] as const;
 export const TIERS = ["1階前列", "1階中〜後列", "2階以上"] as const;
+/** 大まかな座席指定（seat-categories.ts の ROUGH_SEATS）だけで使う値。絞り込みやフォームの選択肢には出さない */
+export const UNKNOWN_AREA = "エリア不明";
+export const ROUGH_FIRST_TIER = "1階"; // 前列か中〜後列かは不明
 export const ROOFS = ["屋根あり", "濡れる", "風向き次第"] as const;
 export const WEATHERS = ["晴れ", "曇り", "雨", "雪"] as const;
 export const DISTS = ["近い", "標準", "遠い"] as const;

@@ -46,8 +46,8 @@ create table if not exists public.seat_reviews (
   stadium_id   text not null references public.stadiums (id),
   match_date   date not null,
   author_name  text not null default '観戦ログ投稿',
-  area         text not null check (area in ('メイン', 'バック', 'ホームゴール裏', 'ビジターゴール裏')),
-  tier         text not null check (tier in ('1階前列', '1階中〜後列', '2階以上')),
+  area         text not null check (area in ('メイン', 'バック', 'ホームゴール裏', 'ビジターゴール裏', 'エリア不明')),
+  tier         text not null check (tier in ('1階前列', '1階中〜後列', '2階以上', '1階')), -- '1階' は大まかな指定（前列か後列か不明）
   seat_category text not null check (char_length(btrim(seat_category)) between 1 and 40), -- 席種・詳細エリア（自由入力あり）
   weather      text not null check (weather in ('晴れ', '曇り', '雨', '雪')),
   view_rating  smallint not null check (view_rating between 1 and 5),
@@ -56,6 +56,12 @@ create table if not exists public.seat_reviews (
   memo         text not null default '' check (char_length(memo) <= 140),
   created_at   timestamptz not null default now()
 );
+-- 大まかな座席指定（エリア不明・1階）がなかった版からの更新用
+alter table public.seat_reviews
+  drop constraint if exists seat_reviews_area_check,
+  add constraint seat_reviews_area_check check (area in ('メイン', 'バック', 'ホームゴール裏', 'ビジターゴール裏', 'エリア不明')),
+  drop constraint if exists seat_reviews_tier_check,
+  add constraint seat_reviews_tier_check check (tier in ('1階前列', '1階中〜後列', '2階以上', '1階'));
 create index if not exists seat_reviews_stadium_idx on public.seat_reviews (stadium_id, match_date desc);
 
 -- ---------- 権限（必要なものだけ許可） ----------
