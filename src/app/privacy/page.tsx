@@ -8,11 +8,6 @@ export default function PrivacyPolicy() {
       <p>
         取得した個人情報は、法令に基づく場合を除き、第三者への提供や上記目的以外での利用は一切行いません。
       </p>
-      <p className="text-sm text-gray-500">
-        お問い合わせ：
-        <a href="https://github.com/attakaiasa-beep/jleague-seat-log/issues" target="_blank" rel="noopener noreferrer" className="underline">GitHubのIssuesページ</a>
-        （投稿内容は公開されます。個人情報は書かないでください）
-      </p>
     </main>
   );
 }
