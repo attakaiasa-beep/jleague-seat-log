@@ -9,13 +9,7 @@ import type { Account, AccountNotice, League, StadiumMap, WatchLog } from "@/lib
 import { AccountCard } from "./account-card";
 import { Icon } from "./icon";
 import { ShareCard } from "./share-card";
-import { Sheet, Stars, TeamChip, WeatherChip } from "./ui";
-
-/** 背景色に対して読みやすい文字色 */
-function textOn(hex: string) {
-  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? '#111111' : '#ffffff';
-}
+import { Sheet, Stars, TeamChip, WeatherChip, textOn } from "./ui";
 
 type Props = {
   logs: WatchLog[];
@@ -167,7 +161,7 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, accou
 
       <Sheet open={!!share} onClose={closeShare} title="シェア用カード" dark>
         {share && <>
-          <ShareCard stadiums={stadiums} log={share} stats={stats} myTeam={myTeam} />
+          <div className="-mx-2.5"><ShareCard stadiums={stadiums} log={share} /></div>
           <p className="text-[13px] text-white/60 mt-3">画像として保存するには、このカードをスクリーンショットしてください。</p>
           <pre className="mt-3 bg-white/5 rounded-xl p-3 text-[13px] whitespace-pre-wrap font-sans text-white/85">{shareText(share, stats, stadiums)}</pre>
           <div className="grid grid-cols-2 gap-2 mt-3">
