@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  * {
+    min-width: 0;
+  }
+  html,
+  body {
+    margin: 0;
+    background: #eef1ee;
+    color: #14181f;
+    font: 16px/1.5 var(--font-zen-kaku), system-ui, sans-serif;
+    overflow-x: clip;
+  }
+  /* 16px未満だと iOS Safari が入力時に拡大する */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  button {
+    cursor: pointer;
+  }
+  ::placeholder {
+    color: #9ca3af;
+  }
+  :focus-visible {
+    outline: 3px solid #ffd60a;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .num {
+    font-family: var(--font-barlow), var(--font-zen-kaku), sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .noscroll {
+    scrollbar-width: none;
+  }
+  .noscroll::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

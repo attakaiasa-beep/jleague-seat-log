@@ -1,0 +1,373 @@
+-- 観戦ログ＆座席レビュー: テーブル・権限・会場マスター
+-- Supabase ダッシュボードの SQL Editor に全文を貼り付けて実行する。何度実行しても安全。
+-- ただし旧版（venue_group / seat_category / weather がないもの）を実行済みの場合は、先に3テーブルと create_watch_log を削除すること。
+
+-- ---------- テーブル ----------
+
+create table if not exists public.stadiums (
+  id         text primary key default 'v-' || gen_random_uuid(),
+  name       text not null unique check (char_length(name) between 1 and 60),
+  pref       text not null default '' check (char_length(pref) <= 30),
+  league     text not null default 'その他' check (league in ('J1', 'J2', 'J3', 'その他')),
+  clubs      text[] not null default '{}',   -- ホームクラブの id（src/lib/master-data.ts の TEAM_ROWS）
+  venue_group text,  -- 同じ建物を主催クラブ別に分けた会場の、まとめ先の名前。null は単独の会場
+  station    text,
+  shinkansen text,
+  seat_categories jsonb check (jsonb_typeof(seat_categories) = 'array'), -- 固有の席種 [{label, area, seats}]。null は標準の選択肢
+  is_custom  boolean not null default false, -- ユーザーが登録した会場
+  sort_order integer not null default 10000,
+  created_by uuid default auth.uid() references auth.users (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+-- 観戦記録。本人だけが読める
+create table if not exists public.watch_logs (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  match_date date not null,
+  stadium_id text not null references public.stadiums (id),
+  home_team  text not null,
+  away_team  text not null,
+  home_score smallint not null check (home_score between 0 and 99),
+  away_score smallint not null check (away_score between 0 and 99),
+  result     text not null check (result in ('W', 'D', 'L')), -- 応援チームから見た勝敗
+  created_at timestamptz not null default now(),
+  check (home_team <> away_team)
+);
+create index if not exists watch_logs_user_idx on public.watch_logs (user_id, match_date);
+create index if not exists watch_logs_stadium_idx on public.watch_logs (stadium_id);
+
+-- 座席レビュー。全員に公開されるので、投稿者のユーザー id は持たせない。
+-- 持ち主は watch_log_id から判定する（watch_logs は本人しか読めない）
+create table if not exists public.seat_reviews (
+  id           uuid primary key default gen_random_uuid(),
+  watch_log_id uuid unique references public.watch_logs (id) on delete cascade, -- null は運営が入れたレビュー
+  stadium_id   text not null references public.stadiums (id),
+  match_date   date not null,
+  author_name  text not null default '観戦ログ投稿',
+  area         text not null check (area in ('メイン', 'バック', 'ホームゴール裏', 'ビジターゴール裏')),
+  tier         text not null check (tier in ('1階前列', '1階中〜後列', '2階以上')),
+  seat_category text not null check (char_length(btrim(seat_category)) between 1 and 40), -- 席種・詳細エリア（自由入力あり）
+  weather      text not null check (weather in ('晴れ', '曇り', '雨', '雪')),
+  view_rating  smallint not null check (view_rating between 1 and 5),
+  roof         text not null check (roof in ('屋根あり', '濡れる', '風向き次第')),
+  distance     text not null check (distance in ('近い', '標準', '遠い')),
+  memo         text not null default '' check (char_length(memo) <= 140),
+  created_at   timestamptz not null default now()
+);
+create index if not exists seat_reviews_stadium_idx on public.seat_reviews (stadium_id, match_date desc);
+
+-- ---------- 権限（必要なものだけ許可） ----------
+
+revoke all on public.stadiums, public.watch_logs, public.seat_reviews from anon, authenticated;
+
+-- created_by は読ませない
+grant select (id, name, pref, league, clubs, venue_group, station, shinkansen, seat_categories, is_custom, sort_order)
+  on public.stadiums to anon, authenticated;
+grant insert (name, pref, is_custom) on public.stadiums to authenticated;
+
+grant select, delete on public.watch_logs to authenticated;
+grant insert (match_date, stadium_id, home_team, away_team, home_score, away_score, result)
+  on public.watch_logs to authenticated;
+
+grant select on public.seat_reviews to anon, authenticated;
+grant insert (watch_log_id, stadium_id, match_date, area, tier, seat_category, weather, view_rating, roof, distance, memo)
+  on public.seat_reviews to authenticated;
+
+-- ---------- 行レベルセキュリティ ----------
+
+alter table public.stadiums enable row level security;
+alter table public.watch_logs enable row level security;
+alter table public.seat_reviews enable row level security;
+
+drop policy if exists "stadiums: 誰でも閲覧" on public.stadiums;
+create policy "stadiums: 誰でも閲覧" on public.stadiums
+  for select to anon, authenticated using (true);
+
+drop policy if exists "stadiums: ユーザー登録会場のみ追加" on public.stadiums;
+create policy "stadiums: ユーザー登録会場のみ追加" on public.stadiums
+  for insert to authenticated
+  with check (is_custom and league = 'その他' and created_by = (select auth.uid()));
+
+drop policy if exists "watch_logs: 本人のみ閲覧" on public.watch_logs;
+create policy "watch_logs: 本人のみ閲覧" on public.watch_logs
+  for select to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists "watch_logs: 本人のみ追加" on public.watch_logs;
+create policy "watch_logs: 本人のみ追加" on public.watch_logs
+  for insert to authenticated with check (user_id = (select auth.uid()));
+
+drop policy if exists "watch_logs: 本人のみ削除" on public.watch_logs;
+create policy "watch_logs: 本人のみ削除" on public.watch_logs
+  for delete to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists "seat_reviews: 誰でも閲覧" on public.seat_reviews;
+create policy "seat_reviews: 誰でも閲覧" on public.seat_reviews
+  for select to anon, authenticated using (true);
+
+drop policy if exists "seat_reviews: 自分の観戦ログにだけ追加" on public.seat_reviews;
+create policy "seat_reviews: 自分の観戦ログにだけ追加" on public.seat_reviews
+  for insert to authenticated
+  with check (exists (
+    select 1 from public.watch_logs w
+    where w.id = watch_log_id
+      and w.user_id = (select auth.uid())
+      and w.stadium_id = seat_reviews.stadium_id
+      and w.match_date = seat_reviews.match_date
+  ));
+
+-- ---------- 記録の登録（会場・ログ・レビューを1トランザクションで） ----------
+
+create or replace function public.create_watch_log(
+  p_match_date date, p_stadium_id text,
+  p_home_team text, p_away_team text, p_home_score smallint, p_away_score smallint, p_result text,
+  p_area text, p_tier text, p_seat_category text, p_weather text, p_view_rating smallint, p_roof text, p_distance text, p_memo text,
+  p_venue_name text default null, p_venue_pref text default null
+)
+returns table (log_id uuid, stadium_id text)
+language plpgsql
+security invoker -- 上の権限と RLS がそのまま効く
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_stadium_id text := p_stadium_id;
+  v_log_id uuid;
+begin
+  if p_venue_name is not null then
+    insert into public.stadiums (name, pref, is_custom)
+    values (p_venue_name, coalesce(p_venue_pref, ''), true)
+    on conflict do nothing; -- 同名の会場があればそれを使う
+    select s.id into strict v_stadium_id from public.stadiums s where s.name = p_venue_name;
+  end if;
+
+  insert into public.watch_logs (match_date, stadium_id, home_team, away_team, home_score, away_score, result)
+  values (p_match_date, v_stadium_id, p_home_team, p_away_team, p_home_score, p_away_score, p_result)
+  returning id into v_log_id;
+
+  insert into public.seat_reviews (watch_log_id, stadium_id, match_date, area, tier, seat_category, weather, view_rating, roof, distance, memo)
+  values (v_log_id, v_stadium_id, p_match_date, p_area, p_tier, p_seat_category, p_weather, p_view_rating, p_roof, p_distance, coalesce(p_memo, ''));
+
+  return query select v_log_id, v_stadium_id;
+end;
+$$;
+
+revoke execute on function public.create_watch_log from public, anon;
+grant execute on function public.create_watch_log to authenticated;
+
+-- ---------- 投稿の制限（連続投稿・不正値） ----------
+-- テーブルのトリガーで行うので、RPC を通さず直接 insert しても効く。
+-- auth.uid() がない実行（SQL Editor での運営作業）は対象外。
+
+-- 記録を消しても制限を回避できないよう、最後の投稿時刻は別に持つ
+create table if not exists public.post_limits (
+  user_id      uuid not null references auth.users (id) on delete cascade,
+  kind         text not null,
+  last_post_at timestamptz not null,
+  primary key (user_id, kind)
+);
+alter table public.post_limits enable row level security; -- ポリシーなし = 利用者からは一切見えない
+revoke all on public.post_limits from anon, authenticated;
+
+create or replace function public.touch_post_limit(p_kind text) returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  insert into public.post_limits as p (user_id, kind, last_post_at)
+  values (auth.uid(), p_kind, now())
+  on conflict (user_id, kind) do update set last_post_at = excluded.last_post_at
+    where p.last_post_at <= now() - interval '30 seconds'; -- src/lib/supabase-store.ts の POST_INTERVAL と揃える
+  if not found then
+    raise exception using errcode = 'PT429', message = '続けて投稿するには、30秒ほどお待ちください'; -- HTTP 429 になる
+  end if;
+end;
+$$;
+revoke execute on function public.touch_post_limit from public, anon, authenticated;
+
+create or replace function public.guard_watch_log() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if auth.uid() is null then return new; end if;
+  -- 海外からの記録は日付が先に進むことがあるので1日だけ余裕を持たせる
+  if new.match_date < date '1993-05-15' or new.match_date > (now() at time zone 'Asia/Tokyo')::date + 1 then
+    raise exception using errcode = 'PT400', message = '観戦日が正しくありません';
+  end if;
+  if (select count(distinct c) from public.stadiums s, unnest(s.clubs) c
+      where not s.is_custom and c in (new.home_team, new.away_team)) <> 2 then
+    raise exception using errcode = 'PT400', message = '対戦クラブが正しくありません';
+  end if;
+  perform public.touch_post_limit('watch_logs');
+  return new;
+end;
+$$;
+revoke execute on function public.guard_watch_log from public, anon, authenticated;
+drop trigger if exists guard_watch_log on public.watch_logs;
+create trigger guard_watch_log before insert on public.watch_logs
+  for each row execute function public.guard_watch_log();
+
+create or replace function public.guard_stadium() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if auth.uid() is null then return new; end if;
+  if btrim(new.name, E' 　\t\r\n') = '' or char_length(new.name) > 40 or new.name || new.pref ~ '[[:cntrl:]]' then
+    raise exception using errcode = 'PT400', message = '会場名が正しくありません';
+  end if;
+  perform public.touch_post_limit('stadiums');
+  return new;
+end;
+$$;
+revoke execute on function public.guard_stadium from public, anon, authenticated;
+drop trigger if exists guard_stadium on public.stadiums;
+create trigger guard_stadium before insert on public.stadiums
+  for each row execute function public.guard_stadium();
+
+-- 席種は一覧に出るので、空白だけ・改行入りを弾く（長さと選択肢は seat_reviews の check 制約）
+create or replace function public.guard_seat_review() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if auth.uid() is null then return new; end if;
+  if btrim(new.seat_category, E' 　\t\r\n') = '' or new.seat_category ~ '[[:cntrl:]]' then
+    raise exception using errcode = 'PT400', message = '席種・詳細エリアが正しくありません';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.guard_seat_review from public, anon, authenticated;
+drop trigger if exists guard_seat_review on public.seat_reviews;
+create trigger guard_seat_review before insert on public.seat_reviews
+  for each row execute function public.guard_seat_review();
+
+-- ---------- 匿名の記録を、既にある Google アカウントへまとめる ----------
+-- 通常の連携（linkIdentity）はユーザー id が変わらないので不要。
+-- 連携先の Google アカウントが別ユーザーで使われているときだけ使う:
+--   匿名のまま issue_transfer で引換券をもらう → Google でログイン → claim_transfer で記録を移す
+
+create table if not exists public.data_transfers (
+  token      uuid primary key default gen_random_uuid(),
+  user_id    uuid not null unique references auth.users (id) on delete cascade,
+  expires_at timestamptz not null default now() + interval '1 day'
+);
+alter table public.data_transfers enable row level security; -- ポリシーなし = 関数からだけ触れる
+revoke all on public.data_transfers from anon, authenticated;
+
+create or replace function public.issue_transfer() returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_token uuid;
+begin
+  if not exists (select 1 from auth.users u where u.id = auth.uid() and u.is_anonymous) then
+    raise exception using errcode = 'PT403', message = '匿名の記録だけを引き継げます';
+  end if;
+  insert into public.data_transfers as t (user_id) values (auth.uid())
+  on conflict (user_id) do update set token = excluded.token, expires_at = excluded.expires_at
+  returning t.token into v_token;
+  return v_token;
+end;
+$$;
+revoke execute on function public.issue_transfer from public, anon;
+grant execute on function public.issue_transfer to authenticated;
+
+-- 移した件数を返す。引換券が使用済み・期限切れなら null
+create or replace function public.claim_transfer(p_token uuid) returns integer
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_from uuid;
+  v_count integer;
+begin
+  if not exists (select 1 from auth.users u where u.id = auth.uid() and not u.is_anonymous) then
+    raise exception using errcode = 'PT403', message = 'Googleアカウントでのログインが必要です';
+  end if;
+  delete from public.data_transfers t using auth.users u
+  where t.token = p_token and t.expires_at > now() and u.id = t.user_id and u.is_anonymous
+  returning t.user_id into v_from;
+  if v_from is null then return null; end if;
+
+  update public.stadiums set created_by = auth.uid() where created_by = v_from;
+  -- seat_reviews は watch_log_id でつながっているので一緒に移る
+  update public.watch_logs set user_id = auth.uid() where user_id = v_from;
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function public.claim_transfer from public, anon;
+grant execute on function public.claim_transfer to authenticated;
+
+-- ---------- 会場マスター（ここから下は npm run db:sql で自動生成。直接編集しない） ----------
+
+insert into public.stadiums (id, name, pref, league, clubs, venue_group, station, shinkansen, seat_categories, sort_order) values
+  ('kashima', 'メルカリスタジアム', '茨城・鹿嶋市', 'J1', '{kashima}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["カテゴリー1・指定","カテゴリー3・指定","カテゴリー5・指定","ウエストゾーン・指定","エグゼクティブ","特別観戦BOX"]},{"label":"バック","area":"バック","seats":["カテゴリー2・指定","カテゴリー4・指定","カテゴリー6・指定","イーストゾーン・自由","ゆったりシート","ソファシート","VIEW BOX","車椅子席"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["ホームサポーターズシート・指定"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジター専用シート・指定"]},{"label":"コーナー・北側","area":null,"seats":["ホームサポーターズシートコーナー・指定","ホームゴール裏北・指定"]}]', 1),
+  ('mito', '水戸信用金庫スタジアム', '茨城・那珂市', 'J1', '{mito}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["プラチナシート","SS指定席","S指定席","メインサイド自由席"]},{"label":"バック","area":"バック","seats":["バックホーム自由席","バックビジター自由席"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["ゴール裏ホーム自由席"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ゴール裏ビジター自由席"]},{"label":"共通","area":null,"seats":["車椅子席"]}]', 2),
+  ('saitama', '埼玉スタジアム2002', '埼玉・さいたま市', 'J1', '{urawa}', null, '浦和美園駅', '大宮駅', '[{"label":"メイン","area":"メイン","seats":["メインロアー","メインアッパー","プレミアムシート","SS指定席","S指定席ロアー","S指定席アッパー","SAメイン北指定席","SAメイン南指定席"]},{"label":"バック","area":"バック","seats":["バックロアー","バックアッパー","レッズシート","SAバック指定席","SB指定席","パノラマシート","ウェルカムシート"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["北ゴール裏"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジター指定席","ビジター自由席"]},{"label":"その他のエリア","area":null,"seats":["南ゴール裏","ファミリーシート","テーブルシート","サッカーのまち浦和シート","車いす席"]}]', 3),
+  ('fukuari', 'フクダ電子アリーナ', '千葉・千葉市', 'J1', '{chiba}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["ジェフシート","SS指定席","Sメイン指定席"]},{"label":"バック","area":"バック","seats":["Sバック指定席","SA指定席"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["ホーム指定席北側"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジター指定席"]},{"label":"コーナー・南側","area":null,"seats":["ホームコーナー指定席","メイン南コーナー指定席","ビジターコーナー指定席","ホーム指定席南側"]},{"label":"共通","area":null,"seats":["安心シート","車いす席"]}]', 4),
+  ('hitachi', '三協フロンテア柏スタジアム', '千葉・柏市', 'J1', '{kashiwa}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["SS指定席","MRホーム指定席","ビジター（ミックス）指定席"]},{"label":"バック","area":"バック","seats":["SDホーム指定席","SFホーム指定席","ALホーム指定席","ARホーム指定席"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["柏熱地帯（立見自由）","サンライズシート（座席指定）"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジターゴール裏（立見指定）"]},{"label":"共通","area":null,"seats":["コーナーシート","車椅子席"]}]', 5),
+  ('ajista-tokyo', '味の素スタジアム（FC東京ホーム）', '東京・調布市', 'J1', '{tokyo}', '味の素スタジアム', null, null, '[{"label":"メイン","area":"メイン","seats":["メインSSS指定席","メインSS指定席","メインS指定席"]},{"label":"バック","area":"バック","seats":["バックセンターUF指定席","バックセンター指定席","バックUF指定席","バック指定席"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["ホームUF指定席","ホーム自由席"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジター指定席"]},{"label":"その他のエリア","area":null,"seats":["南サイド自由席","ユニバーサル席","車椅子席"]}]', 6),
+  ('ajista-verdy', '味の素スタジアム（東京ヴェルディホーム）', '東京・調布市', 'J1', '{verdy}', '味の素スタジアム', null, null, '[{"label":"メイン","area":"メイン","seats":["メインペア指定ホーム","メインSS指定 ホーム1階","メインSS指定 ホーム2階","メインSS指定 ミックス1階","メインSS指定 ミックス2階","メインS指定 ホーム1階","メインS指定 ミックス1階","メインS指定 ミックス2階","メインホーム自由（2階）"]},{"label":"バック","area":"バック","seats":["バックホーム指定センター","バックホーム自由"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["ゴール裏ホーム自由"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ゴール裏ビジター指定"]},{"label":"その他のエリア","area":null,"seats":["サイドホーム自由","ピッチサイドシート","車いす席"]}]', 7),
+  ('machida', '町田GIONスタジアム', '東京・町田市', 'J1', '{machida}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["カテゴリー1東","カテゴリー1西","カテゴリー2東","カテゴリー2西","メイン車イス席"]},{"label":"バック","area":"バック","seats":["プレミアムシート","カテゴリー3","カテゴリー4","ボックスシート","カウンターグループシート","カウンターペアシート","バック車イス席"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["ゼルビアサポーターズシート"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジターサポーターズシート"]},{"label":"サイド","area":null,"seats":["カテゴリー5"]}]', 8),
+  ('todoroki', 'Uvanceとどろきスタジアム by Fujitsu', '神奈川・川崎市', 'J1', '{kawasaki}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["SSS指定","メインSS指定 下層北側","メインSS指定 下層南側","メインSS指定 上層中央","メインS指定 北側","メインS指定 南側","ビジターS指定","ピッチサイドシート","ファミリーシート","グループシート","ペアシート","テーブル付ペアシート","パーティーシート","メイン車椅子席"]},{"label":"バック","area":"バック","seats":["バックSS指定","バックS指定 北側","バックS指定 南側","ホームA指定","バック車椅子席"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジターSA指定","ビジターA自由"]},{"label":"サイド・バックにまたがる席","area":null,"seats":["SG指定","SA指定 北側","SA指定 南側","ホームA自由"]}]', 9),
+  ('nissan', '日産スタジアム', '神奈川・横浜市', 'J1', '{yokohama}', null, '新横浜駅・小机駅', '新横浜駅', '[{"label":"メイン","area":"メイン","seats":["1階メイン","2階メイン","デラックスシート","カウンターシート","ペアシート","メインSSS","メインSS","メインSA","メインサイド"]},{"label":"バック","area":"バック","seats":["1階バック","2階バック","バックSB","バックSC","バックアッパー","バックサイド","ファミリーシート","ファミリーシートサイド"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["サポーターズシート"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジターサポーターズシート"]},{"label":"共通","area":null,"seats":["ピッチサイドシート","車椅子席"]}]', 10),
+  ('aisuta', 'IAIスタジアム日本平', '静岡・静岡市', 'J1', '{shimizu}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["SSS指定席"]},{"label":"メイン・バック共通","area":null,"seats":["SS指定席","S指定席","A指定席","B指定席","ボックスシート","立見席","車椅子席"]},{"label":"東西サイドスタンド","area":null,"seats":["1F指定席","2F指定席","ペアシート","ファミリーシート"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジター2F指定席"]}]', 11),
+  ('toyota', '豊田スタジアム', '愛知・豊田市', 'J1', '{nagoya}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["ロイヤルシート","SS指定席","A指定席","メイン3階指定席","メイン4階指定席"]},{"label":"バック","area":"バック","seats":["S指定席","バック3階指定席","バック4階指定席","最前列シート"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["ゴール裏指定席 北側1階","ゴール裏指定席 北側2階"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["アウェイ指定席"]},{"label":"その他のエリア","area":null,"seats":["ゴール裏指定席 南側1階","B指定席","C指定席","テーブル付きシート","車椅子席"]}]', 12),
+  ('sanga', 'サンガスタジアム by KYOCERA', '京都・亀岡市', 'J1', '{kyoto}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["サンガプレミアムシート","エキサイティングシート","サンガシート","メインS指定席"]},{"label":"バック","area":"バック","seats":["バックエキサイティングシート","バックS指定席","バックA指定席","バック上層フロントシート","バック上層S指定席","バック上層A指定席"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["ホーム指定席（立見可能）","ホーム上層指定席"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジター指定席"]},{"label":"コーナー・南側・共通","area":null,"seats":["バルコニー指定席","バルコニー上層指定席","南サイド指定席","南サイドホーム上層自由席","車いす席"]}]', 13),
+  ('suita', 'パナソニック スタジアム 吹田', '大阪・吹田市', 'J1', '{gamba}', null, '万博記念公園駅', '新大阪駅', '[{"label":"メイン","area":"メイン","seats":["エキサイティングシート","カテゴリー1フロントビュー","カテゴリー1","カテゴリー4フロントビュー","カテゴリー4","カテゴリー4ミックスフロントビュー","カテゴリー4ミックス","カテゴリー4テーブルシート","車椅子席","車椅子ミックス席"]},{"label":"バック","area":"バック","seats":["カテゴリー2フロントビュー","カテゴリー2","カテゴリー5フロントビュー","カテゴリー5","ユニバーサル席"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["ガンバサポーターシート"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジター指定席"]},{"label":"コーナー・南側","area":null,"seats":["カテゴリー3","カテゴリー6指定席フロントビュー（下層）","カテゴリー6指定席（下層）","カテゴリー6自由席（上層）","ワイドシート"]}]', 14),
+  ('yodoko', 'YANMAR HANASAKA STADIUM', '大阪・大阪市', 'J1', '{cerezo}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["エキサイティングシート（ホーム）","ホームメイン北SS指定席","ホームメイン南SS指定席","ホームメイン北S指定席","ミックスメイン南S指定席","ホームメインセンターA指定席","ホームメイン北A指定席","ホームメイン南A指定席"]},{"label":"バック","area":"バック","seats":["バックセンターシート下段","バックセンターシート上段","ホームバック北A指定席下段","ホームバック北A指定席上段","ホームバック南A指定席下段","ホームバック南A指定席上段","ホームバック北B指定席下段","ホームバック北B指定席上段","ホームバック南B指定席下段","ホームバック南B指定席上段","ホームバックペアシート","グループシート","フォトサポシート","車いす席"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["ホームサポーター指定席（前段）","ホームサポーター自由席（後段）"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジターサポーター指定席"]},{"label":"その他のエリア","area":null,"seats":["ホーム南スタンド自由席","バリュープライスシート","ユニバーサルシート"]}]', 15),
+  ('noevir', 'ノエビアスタジアム神戸', '兵庫・神戸市', 'J1', '{kobe}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["THE PITCH","ヴィッセルシート","メインSS指定席","メインS指定席","メイン上段指定席","メインサポーター指定席","プレミアム4","ボックス8（メインスタンド）","ボックス4（メインスタンド）"]},{"label":"バック","area":"バック","seats":["ビッグSS指定席","ビッグS指定席 中央","ビッグS指定席 南北","ビッグA指定席 南北","ビッグ上段指定席 中央","ビッグ上段指定席","ルーキーシート","ビッグサポーター指定席","ボックス4（ビッグスタンド前段）","ボックス4（ビッグスタンド後段）"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["サポーターズシート"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジターシート"]},{"label":"その他のエリア","area":null,"seats":["ホーム指定席（北）","車椅子席"]}]', 16),
+  ('okayama', 'JFE晴れの国スタジアム', '岡山・岡山市', 'J1', '{okayama}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["FAGIシート","SS指定席","S指定席（北）","S指定席（南）","SA指定席","SB指定席","メインミックス指定席","テーブル付きシート","車いす席"]},{"label":"バック","area":"バック","seats":["バック指定席（ホーム）","ピッチサイドシート"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["ホーム応援エリア"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジター指定席"]}]', 17),
+  ('pwing', 'エディオンピースウイング広島', '広島・広島市', 'J1', '{hiroshima}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["プライムシート","プレイヤーズアイシート（メインA）","プレイヤーズアイシート（メインB）","カテゴリー1","アッパースペシャルシート（メイン）","プレミアムVIPシート","プレミアムテラスシート"]},{"label":"バック","area":"バック","seats":["プレイヤーズアイシート（バックA）","プレイヤーズアイシート（バックB）","カテゴリー4","アッパースペシャルシート（バック）"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["サポーターシート（指定席）","サポーターシート（自由席）"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["ビジターシート（指定席）"]},{"label":"メイン・バックのカテゴリー席","area":null,"seats":["カテゴリー2","カテゴリー3","カテゴリー5","カテゴリー6","カテゴリー7","カテゴリー8","カテゴリー9"]},{"label":"コーナー・北側","area":null,"seats":["南コーナーシート・西側","南コーナーシート・東側","北コーナーシート・西側","ミックスシート（指定席）","ノースサイドシート（ホーム指定席）"]},{"label":"バラエティーシート・その他","area":null,"seats":["プレミアムシート","ペアシート","カウンターシート","テーブルテラス","リビングテラス","パーティーテラス","ノーステラスシート","コーナービューシート","車いす席","思いやりシート"]}]', 18),
+  ('besuden', 'ベスト電器スタジアム', '福岡・福岡市', 'J1', '{fukuoka}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["プレミアムシート指定","アビスパシート指定","メインスタンド指定（M5）","メインスタンド指定（M2）","メインスタンド指定（M6）","メインスタンド自由（M6）","メインスタンド指定（M1）","メインスタンド自由（M1）","車いす席自由"]},{"label":"バック","area":"バック","seats":["エキサイティングシート指定","ピッチサイドシート指定（B2）","ピッチサイドシート指定（B6）","バックスタンド指定","バックスタンド自由（B1）","バックスタンド自由（B7）"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["ホームゴール裏自由"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["アウェイゴール裏自由"]},{"label":"南側","area":null,"seats":["ウェルカムシート自由"]}]', 19),
+  ('peace', 'PEACE STADIUM Connected by SoftBank', '長崎・長崎市', 'J1', '{nagasaki}', null, null, null, '[{"label":"メイン","area":"メイン","seats":["プレイヤーズスイート","SSシート","SKYシート","Pairシート"]},{"label":"バック","area":"バック","seats":["Sシート","MSCクルーズテラス","ホテルビュースイート","車いすシート"]},{"label":"ホームゴール裏","area":"ホームゴール裏","seats":["熱狂V・ファーレンシート","V・ファーレンシート"]},{"label":"ビジター","area":"ビジターゴール裏","seats":["熱狂ビジターシート","ビジターシート"]},{"label":"メイン・バック共通・その他","area":null,"seats":["Aシート","Bシート","Cシート","クッションシート","立見席"]}]', 20),
+  ('sapporo', '大和ハウス プレミストドーム', '北海道・札幌市', 'J2', '{sapporo}', null, null, null, null, 21),
+  ('hachinohe', 'プライフーズスタジアム', '青森・八戸市', 'J2', '{hachinohe}', null, null, null, null, 22),
+  ('yurtec', 'ユアテックスタジアム仙台', '宮城・仙台市', 'J2', '{sendai}', null, null, null, null, 23),
+  ('soyu', 'ソユースタジアム', '秋田・秋田市', 'J2', '{akita}', null, null, null, null, 24),
+  ('ndsoft', 'NDソフトスタジアム山形', '山形・天童市', 'J2', '{yamagata}', null, null, null, null, 25),
+  ('iwaki', 'ハワイアンズスタジアムいわき', '福島・いわき市', 'J2', '{iwaki}', null, null, null, null, 26),
+  ('cityfs', 'CITY FOOTBALL STATION', '栃木・栃木市', 'J2', '{tochigic}', null, null, null, null, 27),
+  ('nack5', 'NACK5スタジアム大宮', '埼玉・さいたま市', 'J2', '{omiya}', null, null, null, null, 28),
+  ('mitsuzawa', 'ニッパツ三ツ沢球技場', '神奈川・横浜市', 'J2', '{yokohamafc}', null, null, null, null, 29),
+  ('hiratsuka', 'レモンガススタジアム平塚', '神奈川・平塚市', 'J2', '{shonan}', null, null, null, null, 30),
+  ('kofu', 'JIT リサイクルインク スタジアム', '山梨・甲府市', 'J2', '{kofu}', null, null, null, null, 31),
+  ('bigswan', 'デンカビッグスワンスタジアム', '新潟・新潟市', 'J2', '{niigata}', null, null, null, null, 32),
+  ('toyama', '富山県総合運動公園陸上競技場', '富山・富山市', 'J2', '{toyama}', null, null, null, null, 33),
+  ('yamaha', 'ヤマハスタジアム(磐田)', '静岡・磐田市', 'J2', '{iwata}', null, null, null, null, 34),
+  ('fujieda', '藤枝総合運動公園サッカー場', '静岡・藤枝市', 'J2', '{fujieda}', null, null, null, null, 35),
+  ('pocari', '鳴門・大塚スポーツパーク ポカリスエットスタジアム', '徳島・鳴門市', 'J2', '{tokushima}', null, null, null, null, 36),
+  ('satoyama', 'アシックス里山スタジアム', '愛媛・今治市', 'J2', '{imabari}', null, null, null, null, 37),
+  ('tosu', '駅前不動産スタジアム', '佐賀・鳥栖市', 'J2', '{tosu}', null, null, null, null, 38),
+  ('oita', 'クラサスドーム大分', '大分・大分市', 'J2', '{oita}', null, null, null, null, 39),
+  ('miyazaki', 'いちご宮崎新富サッカー場', '宮崎・新富町', 'J2', '{miyazaki}', null, null, null, null, 40),
+  ('fukushima', 'とうほう・みんなのスタジアム', '福島・福島市', 'J3', '{fukushima}', null, null, null, null, 41),
+  ('kanseki', 'カンセキスタジアムとちぎ', '栃木・宇都宮市', 'J3', '{tochigi}', null, null, null, null, 42),
+  ('shoda', '正田醤油スタジアム群馬', '群馬・前橋市', 'J3', '{gunma}', null, null, null, null, 43),
+  ('sagamihara', '相模原ギオンスタジアム', '神奈川・相模原市', 'J3', '{sagamihara}', null, null, null, null, 44),
+  ('alwin', 'サンプロ アルウィン', '長野・松本市', 'J3', '{matsumoto}', null, null, null, null, 45),
+  ('nagano', '長野Uスタジアム', '長野・長野市', 'J3', '{nagano}', null, null, null, null, 46),
+  ('kanazawa', '金沢ゴーゴーカレースタジアム', '石川・金沢市', 'J3', '{kanazawa}', null, null, null, null, 47),
+  ('nagaragawa', 'ヒマラヤスタジアム岐阜', '岐阜・岐阜市', 'J3', '{gifu}', null, null, null, null, 48),
+  ('hikone', '平和堂HATOスタジアム', '滋賀・彦根市', 'J3', '{shiga}', null, null, null, null, 49),
+  ('hanazono', '東大阪市花園ラグビー場', '大阪・東大阪市', 'J3', '{fcosaka}', null, null, null, null, 50),
+  ('nara', 'ロートフィールド奈良', '奈良・奈良市', 'J3', '{nara}', null, null, null, null, 51),
+  ('axis', 'Axisバードスタジアム', '鳥取・鳥取市', 'J3', '{tottori}', null, null, null, null, 52),
+  ('ishin', '維新みらいふスタジアム', '山口・山口市', 'J3', '{yamaguchi}', null, null, null, null, 53),
+  ('pikara', '四国化成MEGLIOスタジアム', '香川・丸亀市', 'J3', '{sanuki}', null, null, null, null, 54),
+  ('ningineer', 'ニンジニアスタジアム', '愛媛・松山市', 'J3', '{ehime}', null, null, null, null, 55),
+  ('haruno', 'GIKENスタジアム', '高知・高知市', 'J3', '{kochi}', null, null, null, null, 56),
+  ('mikuni', 'ミクニワールドスタジアム北九州', '福岡・北九州市', 'J3', '{kitakyushu}', null, null, null, null, 57),
+  ('egao', 'えがお健康スタジアム', '熊本・熊本市', 'J3', '{kumamoto}', null, null, null, null, 58),
+  ('shiranami', '白波スタジアム', '鹿児島・鹿児島市', 'J3', '{kagoshima}', null, null, null, null, 59),
+  ('okinawa', '沖縄県総合運動公園陸上競技場', '沖縄・沖縄市', 'J3', '{ryukyu}', null, null, null, null, 60),
+  ('kokuritsu', 'MUFGスタジアム（国立競技場）', '東京・新宿区', 'その他', '{}', null, '千駄ケ谷駅・国立競技場駅', '東京駅・品川駅', '[{"label":"階層","area":null,"seats":["1層","2層","3層"]}]', 61)
+on conflict (id) do update set
+  name = excluded.name,
+  pref = excluded.pref,
+  league = excluded.league,
+  clubs = excluded.clubs,
+  venue_group = excluded.venue_group,
+  station = excluded.station,
+  shinkansen = excluded.shinkansen,
+  seat_categories = excluded.seat_categories,
+  sort_order = excluded.sort_order;

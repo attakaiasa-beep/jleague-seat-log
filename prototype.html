@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>観戦ログ＆座席レビュー</title>
+<meta name="claude:search" content="Jリーグの観戦記録と座席レビューを一体にしたスマホ向けWebアプリの試作品。J1〜J3全60クラブのホームスタジアムとユーザー登録の会場から選び、観戦した試合と座席の見やすさ・屋根・ピッチ距離を記録すると、通算勝率やスタジアム制覇数が集計され、同じデータが初めて行く人向けの座席レビューとして公開される。下部タブで座席を探す・記録をつける・マイページを切り替え、SNSシェア用カードも表示できる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Barlow+Condensed:wght@600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<style>
+:root{color-scheme:light;--pitch:#0f3d2e;--pitch2:#155240;--card:#ffd60a;--ink:#14181f;--bg:#eef1ee}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+.num{font-family:"Barlow Condensed","Zen Kaku Gothic New",sans-serif;font-variant-numeric:tabular-nums}
+input,select,textarea{font-size:16px}
+:focus-visible{outline:3px solid #ffd60a;outline-offset:2px}
+.noscroll::-webkit-scrollbar{display:none}.noscroll{scrollbar-width:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="root"><div style="max-width:28rem;margin:0 auto;min-height:100vh;background:#0f3d2e;color:#fff;padding:40px 20px;font-weight:700">観戦ログを読み込み中…</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+<script type="text/babel" data-presets="react">
+{
+const { useState, useMemo, useEffect } = React;
+
+/* ---------- Icons (Lucide風の線画を自前SVGで) ---------- */
+const ICONS = {
+  search: ['c:11,11,8', 'p:m21 21-4.3-4.3'],
+  pen: ['p:M12 20h9', 'p:M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'],
+  user: ['c:12,8,5', 'p:M20 21a8 8 0 0 0-16 0'],
+  star: ['g:12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'],
+  umbrella: ['p:M22 12a10.06 10.06 1 0 0-20 0Z', 'p:M12 12v8a2 2 0 0 0 4 0', 'p:M12 2v1'],
+  rain: ['p:M4 14.9A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.24', 'p:M16 14v6', 'p:M8 14v6', 'p:M12 16v6'],
+  wind: ['p:M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2', 'p:M9.6 4.6A2 2 0 1 1 11 8H2', 'p:M12.6 19.4A2 2 0 1 0 14 16H2'],
+  pin: ['p:M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z', 'c:12,10,3'],
+  train: ['r:4,3,16,16,2', 'p:M4 11h16', 'p:M12 3v8', 'p:m8 19-2 3', 'p:m18 22-2-3', 'p:M8 15h.01', 'p:M16 15h.01'],
+  hotel: ['r:4,2,16,20,2', 'p:M9 22v-4h6v4', 'p:M8 6h.01', 'p:M12 6h.01', 'p:M16 6h.01', 'p:M8 10h.01', 'p:M12 10h.01', 'p:M16 10h.01', 'p:M8 14h.01', 'p:M12 14h.01', 'p:M16 14h.01'],
+  x: ['p:M18 6 6 18', 'p:m6 6 12 12'],
+  share: ['c:18,5,3', 'c:6,12,3', 'c:18,19,3', 'p:m8.59 13.51 6.83 3.98', 'p:m15.41 6.51-6.82 3.98'],
+  trophy: ['p:M6 9H4.5a2.5 2.5 0 0 1 0-5H6', 'p:M18 9h1.5a2.5 2.5 0 0 0 0-5H18', 'p:M4 22h16', 'p:M18 2H6v7a6 6 0 0 0 12 0V2Z', 'p:M12 15v7'],
+  eye: ['p:M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z', 'c:12,12,3'],
+  dist: ['p:M2 12h20', 'p:m6 8-4 4 4 4', 'p:m18 8 4 4-4 4'],
+  check: ['p:M20 6 9 17l-5-5'],
+  cal: ['r:3,4,18,18,2', 'p:M16 2v4', 'p:M8 2v4', 'p:M3 10h18'],
+  copy: ['r:8,8,14,14,2', 'p:M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'],
+  flag: ['p:M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z', 'p:M4 22v-7'],
+  chev: ['p:m6 9 6 6 6-6'],
+  ext: ['p:M15 3h6v6', 'p:M10 14 21 3', 'p:M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
+};
+function Icon({ n, s = 18, className = '', fill = 'none', sw = 2 }) {
+  return (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth={sw}
+      strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      {ICONS[n].map((d, i) => {
+        const [t, v] = [d[0], d.slice(2)];
+        if (t === 'p') return <path key={i} d={v} />;
+        if (t === 'g') return <polygon key={i} points={v} />;
+        const a = v.split(',').map(Number);
+        if (t === 'c') return <circle key={i} cx={a[0]} cy={a[1]} r={a[2]} />;
+        return <rect key={i} x={a[0]} y={a[1]} width={a[2]} height={a[3]} rx={a[4]} />;
+      })}
+    </svg>
+  );
+}
+
+/* ---------- マスターデータ（2026/27シーズン J1〜J3 全60クラブ） ---------- */
+// id|リーグ|正式名|略称|色1|色2|ホームスタジアムid   ※色は試作用の近似チームカラー
+const TEAM_ROWS = `
+kashima|J1|鹿島アントラーズ|鹿島|#b5001e|#1a2a5c|kashima
+mito|J1|水戸ホーリーホック|水戸|#1d3c8f|#e60012|mito
+urawa|J1|浦和レッズ|浦和|#d7002a|#111111|saitama
+chiba|J1|ジェフユナイテッド千葉|千葉|#f2c700|#00843d|fukuari
+kashiwa|J1|柏レイソル|柏|#f2c700|#111111|hitachi
+tokyo|J1|FC東京|FC東京|#1b3f8f|#d7001a|ajista
+verdy|J1|東京ヴェルディ|東京V|#00843d|#111111|ajista
+machida|J1|FC町田ゼルビア|町田|#1d2a6b|#c9a24a|machida
+kawasaki|J1|川崎フロンターレ|川崎F|#1f9bd7|#111111|todoroki
+yokohama|J1|横浜F・マリノス|横浜FM|#0a3d9c|#e60012|nissan
+shimizu|J1|清水エスパルス|清水|#f29100|#1d2a5c|aisuta
+nagoya|J1|名古屋グランパス|名古屋|#d6000f|#f39800|toyota
+kyoto|J1|京都サンガF.C.|京都|#5b2c8a|#c8102e|sanga
+gamba|J1|ガンバ大阪|G大阪|#0b4ea2|#111111|suita
+cerezo|J1|セレッソ大阪|C大阪|#e0478f|#1d2a5a|yodoko
+kobe|J1|ヴィッセル神戸|神戸|#8b1538|#222222|noevir
+okayama|J1|ファジアーノ岡山|岡山|#8a1538|#1d2a5c|okayama
+hiroshima|J1|サンフレッチェ広島|広島|#5b2c8a|#9a9a9a|pwing
+fukuoka|J1|アビスパ福岡|福岡|#1d2a6b|#9aa0a6|besuden
+nagasaki|J1|V・ファーレン長崎|長崎|#0047ab|#f39800|peace
+sapporo|J2|北海道コンサドーレ札幌|札幌|#d7001a|#111111|sapporo
+hachinohe|J2|ヴァンラーレ八戸|八戸|#00843d|#1d2a6b|hachinohe
+sendai|J2|ベガルタ仙台|仙台|#f2c700|#1d2a5c|yurtec
+akita|J2|ブラウブリッツ秋田|秋田|#0a5bb5|#c9cdd3|soyu
+yamagata|J2|モンテディオ山形|山形|#0a3d9c|#c9cdd3|ndsoft
+iwaki|J2|いわきFC|いわき|#d7001a|#1d2a5c|iwaki
+tochigic|J2|栃木シティ|栃木C|#1d2a6b|#9aa0a6|cityfs
+omiya|J2|RB大宮アルディージャ|大宮|#f27b00|#1d2a6b|nack5
+yokohamafc|J2|横浜FC|横浜FC|#29a3e0|#111111|mitsuzawa
+shonan|J2|湘南ベルマーレ|湘南|#7ac142|#1f5aa8|hiratsuka
+kofu|J2|ヴァンフォーレ甲府|甲府|#1d3c8f|#c8102e|kofu
+niigata|J2|アルビレックス新潟|新潟|#f27b00|#0a3d9c|bigswan
+toyama|J2|カターレ富山|富山|#1d3c8f|#e60012|toyama
+iwata|J2|ジュビロ磐田|磐田|#5fb0e5|#1d2a6b|yamaha
+fujieda|J2|藤枝MYFC|藤枝|#5b2c8a|#c9cdd3|fujieda
+tokushima|J2|徳島ヴォルティス|徳島|#1d3c8f|#2e9d48|pocari
+imabari|J2|FC今治|今治|#1d2a6b|#c9a24a|satoyama
+tosu|J2|サガン鳥栖|鳥栖|#3fa9f5|#e0478f|tosu
+oita|J2|大分トリニータ|大分|#1d3c8f|#f2c700|oita
+miyazaki|J2|テゲバジャーロ宮崎|宮崎|#e60012|#f2c700|miyazaki
+fukushima|J3|福島ユナイテッドFC|福島|#e60012|#1d2a5c|fukushima
+tochigi|J3|栃木SC|栃木|#f2c700|#1d2a6b|kanseki
+gunma|J3|ザスパ群馬|群馬|#1d2a6b|#c9cdd3|shoda
+sagamihara|J3|SC相模原|相模原|#00843d|#111111|sagamihara
+matsumoto|J3|松本山雅FC|松本|#005c3a|#c9cdd3|alwin
+nagano|J3|AC長野パルセイロ|長野|#f27b00|#1d2a6b|nagano
+kanazawa|J3|ツエーゲン金沢|金沢|#e60012|#111111|kanazawa
+gifu|J3|FC岐阜|岐阜|#00843d|#c9cdd3|nagaragawa
+shiga|J3|レイラック滋賀FC|滋賀|#2a6fb0|#e60012|hikone
+fcosaka|J3|FC大阪|FC大阪|#3fa9f5|#1d2a6b|hanazono
+nara|J3|奈良クラブ|奈良|#1d2a6b|#9aa0a6|nara
+tottori|J3|ガイナーレ鳥取|鳥取|#00843d|#c9cdd3|axis
+yamaguchi|J3|レノファ山口FC|山口|#f27b00|#1d2a6b|ishin
+sanuki|J3|カマタマーレ讃岐|讃岐|#29a3e0|#1d2a6b|pikara
+ehime|J3|愛媛FC|愛媛|#f39800|#1d2a6b|ningineer
+kochi|J3|高知ユナイテッドSC|高知|#e60012|#111111|haruno
+kitakyushu|J3|ギラヴァンツ北九州|北九州|#f2c700|#e60012|mikuni
+kumamoto|J3|ロアッソ熊本|熊本|#e60012|#111111|egao
+kagoshima|J3|鹿児島ユナイテッドFC|鹿児島|#1d2a6b|#3fa9f5|shiranami
+ryukyu|J3|FC琉球|琉球|#8b1538|#c9a24a|okinawa`;
+const STADIUM_ROWS = `
+kashima|メルカリスタジアム|茨城・鹿嶋市
+mito|水戸信用金庫スタジアム|茨城・那珂市
+saitama|埼玉スタジアム2002|埼玉・さいたま市
+fukuari|フクダ電子アリーナ|千葉・千葉市
+hitachi|三協フロンテア柏スタジアム|千葉・柏市
+ajista|味の素スタジアム|東京・調布市
+machida|町田GIONスタジアム|東京・町田市
+todoroki|Uvanceとどろきスタジアム by Fujitsu|神奈川・川崎市
+nissan|日産スタジアム|神奈川・横浜市
+aisuta|IAIスタジアム日本平|静岡・静岡市
+toyota|豊田スタジアム|愛知・豊田市
+sanga|サンガスタジアム by KYOCERA|京都・亀岡市
+suita|パナソニック スタジアム 吹田|大阪・吹田市
+yodoko|YANMAR HANASAKA STADIUM|大阪・大阪市
+noevir|ノエビアスタジアム神戸|兵庫・神戸市
+okayama|JFE晴れの国スタジアム|岡山・岡山市
+pwing|エディオンピースウイング広島|広島・広島市
+besuden|ベスト電器スタジアム|福岡・福岡市
+peace|PEACE STADIUM Connected by SoftBank|長崎・長崎市
+sapporo|大和ハウス プレミストドーム|北海道・札幌市
+hachinohe|プライフーズスタジアム|青森・八戸市
+yurtec|ユアテックスタジアム仙台|宮城・仙台市
+soyu|ソユースタジアム|秋田・秋田市
+ndsoft|NDソフトスタジアム山形|山形・天童市
+iwaki|ハワイアンズスタジアムいわき|福島・いわき市
+cityfs|CITY FOOTBALL STATION|栃木・栃木市
+nack5|NACK5スタジアム大宮|埼玉・さいたま市
+mitsuzawa|ニッパツ三ツ沢球技場|神奈川・横浜市
+hiratsuka|レモンガススタジアム平塚|神奈川・平塚市
+kofu|JIT リサイクルインク スタジアム|山梨・甲府市
+bigswan|デンカビッグスワンスタジアム|新潟・新潟市
+toyama|富山県総合運動公園陸上競技場|富山・富山市
+yamaha|ヤマハスタジアム(磐田)|静岡・磐田市
+fujieda|藤枝総合運動公園サッカー場|静岡・藤枝市
+pocari|鳴門・大塚スポーツパーク ポカリスエットスタジアム|徳島・鳴門市
+satoyama|アシックス里山スタジアム|愛媛・今治市
+tosu|駅前不動産スタジアム|佐賀・鳥栖市
+oita|クラサスドーム大分|大分・大分市
+miyazaki|いちご宮崎新富サッカー場|宮崎・新富町
+fukushima|とうほう・みんなのスタジアム|福島・福島市
+kanseki|カンセキスタジアムとちぎ|栃木・宇都宮市
+shoda|正田醤油スタジアム群馬|群馬・前橋市
+sagamihara|相模原ギオンスタジアム|神奈川・相模原市
+alwin|サンプロ アルウィン|長野・松本市
+nagano|長野Uスタジアム|長野・長野市
+kanazawa|金沢ゴーゴーカレースタジアム|石川・金沢市
+nagaragawa|ヒマラヤスタジアム岐阜|岐阜・岐阜市
+hikone|平和堂HATOスタジアム|滋賀・彦根市
+hanazono|東大阪市花園ラグビー場|大阪・東大阪市
+nara|ロートフィールド奈良|奈良・奈良市
+axis|Axisバードスタジアム|鳥取・鳥取市
+ishin|維新みらいふスタジアム|山口・山口市
+pikara|四国化成MEGLIOスタジアム|香川・丸亀市
+ningineer|ニンジニアスタジアム|愛媛・松山市
+haruno|GIKENスタジアム|高知・高知市
+mikuni|ミクニワールドスタジアム北九州|福岡・北九州市
+egao|えがお健康スタジアム|熊本・熊本市
+shiranami|白波スタジアム|鹿児島・鹿児島市
+okinawa|沖縄県総合運動公園陸上競技場|沖縄・沖縄市
+kokuritsu|MUFGスタジアム（国立競技場）|東京・新宿区`;
+const LEAGUES = ['J1', 'J2', 'J3'];
+const TEAMS = TEAM_ROWS.trim().split('\n').map(r => { const [id, league, name, short, c1, c2, home] = r.split('|'); return { id, league, name, short, c1, c2, home }; });
+const T = Object.fromEntries(TEAMS.map(t => [t.id, t]));
+// 駅情報は試作として一部会場のみ
+const ACCESS = {
+  nissan: { station: '新横浜駅・小机駅', shinkansen: '新横浜駅' },
+  kokuritsu: { station: '千駄ケ谷駅・国立競技場駅', shinkansen: '東京駅・品川駅' },
+  saitama: { station: '浦和美園駅', shinkansen: '大宮駅' },
+  suita: { station: '万博記念公園駅', shinkansen: '新大阪駅' },
+};
+const BASE_STADIUMS = STADIUM_ROWS.trim().split('\n').map(r => {
+  const [id, name, pref] = r.split('|');
+  const clubs = TEAMS.filter(t => t.home === id);
+  const league = clubs.length ? LEAGUES.find(l => clubs.some(c => c.league === l)) : 'その他';
+  return { id, name, pref, clubs: clubs.map(c => c.id), league, ...(ACCESS[id] || {}) };
+});
+const HOME_VENUES = BASE_STADIUMS.filter(s => s.league !== 'その他');
+const LEAGUE_VENUES = Object.fromEntries(LEAGUES.map(l => [l, HOME_VENUES.filter(s => s.league === l).length]));
+function textOn(hex) {
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? '#111111' : '#ffffff';
+}
+// 会場の参照表（ユーザー登録の「その他」会場も App 側で差し込む）
+let S = Object.fromEntries(BASE_STADIUMS.map(s => [s.id, s]));
+function stadiumsOf(league) { return Object.values(S).filter(s => s.league === league); }
+function clubLabel(st) { return st.clubs && st.clubs.length ? st.clubs.map(c => T[c].short).join('・') : (st.custom ? 'ユーザー登録' : '共用会場'); }
+
+const AREAS = ['メイン', 'バック', 'ホームゴール裏', 'ビジターゴール裏'];
+const TIERS = ['1階前列', '1階中〜後列', '2階以上'];
+const ROOFS = ['屋根あり', '濡れる', '風向き次第'];
+const DISTS = ['近い', '標準', '遠い'];
+const RESULTS = [{ k: 'W', label: '勝', c: '#e60023' }, { k: 'D', label: '分', c: '#6b7280' }, { k: 'L', label: '敗', c: '#1d4ed8' }];
+const R = Object.fromEntries(RESULTS.map(r => [r.k, r]));
+const ROOF_ICON = { '屋根あり': 'umbrella', '濡れる': 'rain', '風向き次第': 'wind' };
+const ROOF_TONE = { '屋根あり': 'bg-emerald-100 text-emerald-900', '濡れる': 'bg-sky-100 text-sky-900', '風向き次第': 'bg-amber-100 text-amber-900' };
+const DIST_TONE = { '近い': 'bg-rose-100 text-rose-900', '標準': 'bg-slate-100 text-slate-800', '遠い': 'bg-violet-100 text-violet-900' };
+
+/* ---------- ダミーデータ ---------- */
+const SEED_REVIEWS = [
+  { id: 'r1', stadiumId: 'nissan', area: 'メイン', tier: '2階以上', view: 4, roof: '屋根あり', distance: '標準', memo: '全体の陣形がよく見える。トラック分の距離は高さでカバー。', date: '2026-08-10', by: 'ハマの観戦人' },
+  { id: 'r2', stadiumId: 'nissan', area: 'バック', tier: '1階前列', view: 2, roof: '濡れる', distance: '遠い', memo: '陸上トラック越しで遠く、目線も低い。雨の日はカッパ必須。', date: '2026-06-02', by: 'りく' },
+  { id: 'r3', stadiumId: 'nissan', area: 'ビジターゴール裏', tier: '2階以上', view: 3, roof: '風向き次第', distance: '遠い', memo: '2階後方は屋根がかかるが、横殴りの雨だと前の方は濡れる。', date: '2026-05-25', by: 'アウェイ遠征組' },
+  { id: 'r4', stadiumId: 'kokuritsu', area: 'メイン', tier: '1階中〜後列', view: 4, roof: '屋根あり', distance: '標準', memo: '大屋根でほぼ濡れない。傾斜がゆるめなので前の人の頭が少し気になる。', date: '2026-09-14', by: 'ゆう' },
+  { id: 'r5', stadiumId: 'kokuritsu', area: 'バック', tier: '2階以上', view: 5, roof: '屋根あり', distance: '遠い', memo: '3層目でも見下ろしで戦術がわかる。初観戦の家族連れにおすすめ。', date: '2026-07-06', by: 'さとみ' },
+  { id: 'r6', stadiumId: 'kokuritsu', area: 'ホームゴール裏', tier: '1階前列', view: 2, roof: '濡れる', distance: '遠い', memo: '最前列は屋根の外。反対側のゴール前はほぼ見えない。', date: '2026-04-19', by: 'ケン' },
+  { id: 'r7', stadiumId: 'saitama', area: 'メイン', tier: '1階中〜後列', view: 5, roof: '屋根あり', distance: '近い', memo: '専用スタジアムで選手の声まで聞こえる。迷ったらここ。', date: '2026-10-04', by: 'みその' },
+  { id: 'r8', stadiumId: 'saitama', area: 'バック', tier: '2階以上', view: 4, roof: '屋根あり', distance: '標準', memo: '上段は傾斜がきつくて見やすい。階段が多いので早めに着席を。', date: '2026-08-30', by: 'たかし' },
+  { id: 'r9', stadiumId: 'saitama', area: 'ホームゴール裏', tier: '1階前列', view: 3, roof: '風向き次第', distance: '近い', memo: 'ゴール前の迫力は最高。前列は風で雨が吹き込むことあり。', date: '2026-05-03', by: '赤い北側' },
+  { id: 'r10', stadiumId: 'saitama', area: 'ビジターゴール裏', tier: '2階以上', view: 4, roof: '屋根あり', distance: '標準', memo: 'アウェイ席でも屋根の下。駅から遠いのでシャトルバスの確認を。', date: '2026-03-08', by: '遠征ノート' },
+  { id: 'r11', stadiumId: 'suita', area: 'メイン', tier: '1階前列', view: 5, roof: '屋根あり', distance: '近い', memo: 'ピッチとの距離が本当に近い。ベンチの指示も聞こえる。', date: '2026-09-21', by: 'ばんぱく' },
+  { id: 'r12', stadiumId: 'suita', area: 'バック', tier: '1階中〜後列', view: 4, roof: '屋根あり', distance: '近い', memo: '全面屋根で雨でも安心。夕方は西日がまぶしいので帽子があると楽。', date: '2026-07-12', by: 'なにわ観戦部' },
+  { id: 'r13', stadiumId: 'suita', area: 'ホームゴール裏', tier: '2階以上', view: 4, roof: '屋根あり', distance: '標準', memo: '上から見るとサイドチェンジが気持ちいい。応援の一体感もある。', date: '2026-04-27', by: 'あお' },
+];
+
+const SEED_LOGS = [
+  { id: 'm1', date: '2026-03-01', stadiumId: 'saitama', home: 'urawa', away: 'yokohama', hs: 1, as: 2, result: 'W', area: 'ビジターゴール裏', tier: '1階中〜後列', view: 4, roof: '屋根あり', distance: '近い', memo: '開幕戦で逆転勝ち。ビジター席でも屋根があって快適。' },
+  { id: 'm2', date: '2026-04-12', stadiumId: 'nissan', home: 'yokohama', away: 'kawasaki', hs: 2, as: 2, result: 'D', area: 'ホームゴール裏', tier: '1階前列', view: 3, roof: '濡れる', distance: '遠い', memo: '雨でびしょ濡れ。最前列はトラック分ゴールが遠い。' },
+  { id: 'm3', date: '2026-05-17', stadiumId: 'nissan', home: 'yokohama', away: 'kashima', hs: 3, as: 1, result: 'W', area: 'メイン', tier: '2階以上', view: 4, roof: '屋根あり', distance: '標準', memo: '2階からだとビルドアップの形がよく見えた。' },
+  { id: 'm4', date: '2026-07-20', stadiumId: 'suita', home: 'gamba', away: 'yokohama', hs: 1, as: 0, result: 'L', area: 'ビジターゴール裏', tier: '1階前列', view: 5, roof: '風向き次第', distance: '近い', memo: '負けたけど距離感は最高。前列は風で少し吹き込む。' },
+  { id: 'm6', date: '2026-10-12', stadiumId: 'v-univ', home: 'kobe', away: 'yokohama', hs: 1, as: 1, result: 'D', area: 'メイン', tier: '1階中〜後列', view: 2, roof: '濡れる', distance: '遠い', memo: '天皇杯で初めての会場。トラックが広くて遠いが、メイン中央は日陰。' },
+  { id: 'm5', date: '2026-09-06', stadiumId: 'nissan', home: 'yokohama', away: 'nagoya', hs: 2, as: 0, result: 'W', area: 'バック', tier: '1階中〜後列', view: 3, roof: '濡れる', distance: '遠い', memo: '夏の夜は風が気持ちいい。目線が低めで逆サイドは見づらい。' },
+];
+
+const SEED_VENUES = [{ id: 'v-univ', name: 'ユニバー記念競技場', pref: '兵庫・神戸市', clubs: [], league: 'その他', custom: true }];
+
+/* ---------- 保存（このブラウザ内のみ。使えない環境でも動く） ---------- */
+const KEY = 'jlog-proto-v1';
+function load() {
+  try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && Array.isArray(v.logs)) return v; } catch (e) {}
+  return null;
+}
+function save(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} }
+
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function fmtDate(s) { const [y, m, d] = s.split('-'); return `${y}.${m}.${d}`; }
+function calcStats(logs) {
+  const w = logs.filter(l => l.result === 'W').length;
+  const d = logs.filter(l => l.result === 'D').length;
+  const l = logs.filter(l => l.result === 'L').length;
+  const n = logs.length;
+  const visited = new Set(logs.map(x => x.stadiumId));
+  const home = [...visited].filter(id => S[id] && S[id].league !== 'その他');
+  const byLeague = Object.fromEntries(LEAGUES.map(lg => [lg, home.filter(id => S[id].league === lg).length]));
+  const others = [...visited].filter(id => S[id] && S[id].league === 'その他');
+  return { n, w, d, l, rate: n ? Math.round((w / n) * 1000) / 10 : 0, venues: new Set(home), byLeague, others };
+}
+
+/* ---------- 共通UI ---------- */
+function Stars({ v, s = 16, onChange }) {
+  return (
+    <div className="flex items-center gap-0.5" role={onChange ? 'radiogroup' : undefined} aria-label={`見やすさ ${v} / 5`}>
+      {[1, 2, 3, 4, 5].map(i => onChange ? (
+        <button key={i} type="button" onClick={() => onChange(i)} aria-label={`${i}つ星`} role="radio" aria-checked={v === i}
+          className="w-11 h-11 grid place-items-center rounded-lg active:scale-90 transition">
+          <Icon n="star" s={30} fill={i <= v ? '#f5b301' : 'none'} className={i <= v ? 'text-amber-500' : 'text-slate-300'} />
+        </button>
+      ) : (
+        <Icon key={i} n="star" s={s} fill={i <= v ? '#f5b301' : 'none'} className={i <= v ? 'text-amber-500' : 'text-slate-300'} />
+      ))}
+    </div>
+  );
+}
+function Seg({ options, value, onChange, render, cols }) {
+  return (
+    <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${cols || options.length}, minmax(0,1fr))` }}>
+      {options.map(o => {
+        const k = typeof o === 'string' ? o : o.k;
+        const on = value === k;
+        return (
+          <button key={k} type="button" onClick={() => onChange(k)} aria-pressed={on}
+            className={`min-h-[44px] px-2 rounded-xl text-[14px] font-bold border-2 transition ${on ? 'bg-[#0f3d2e] text-white border-[#0f3d2e]' : 'bg-white text-slate-700 border-slate-200'}`}>
+            {render ? render(o, on) : o}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+function TeamChip({ id, size = 'sm' }) {
+  const t = T[id];
+  return (
+    <span className={`inline-flex items-center gap-1.5 font-bold ${size === 'lg' ? 'text-base' : 'text-sm'}`}>
+      <span className="inline-flex w-3 h-4 rounded-sm overflow-hidden shrink-0" aria-hidden="true">
+        <span className="w-1/2" style={{ background: t.c1 }} /><span className="w-1/2" style={{ background: t.c2 }} />
+      </span>
+      {t.short}
+    </span>
+  );
+}
+function Sheet({ open, onClose, title, children, dark }) {
+  useEffect(() => {
+    if (!open) return;
+    const k = e => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [open]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <div className={`relative w-full max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl p-5 pb-8 ${dark ? 'bg-[#0b0f14] text-white' : 'bg-white'}`}>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-black">{title}</h2>
+          <button onClick={onClose} className={`w-11 h-11 grid place-items-center rounded-full ${dark ? 'bg-white/10' : 'bg-slate-100'}`} aria-label="閉じる"><Icon n="x" /></button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- スタジアム選択（J1/J2/J3/その他フィルター付き） ---------- */
+const LEAGUE_TABS = [...LEAGUES, 'その他'];
+function StadiumPicker({ value, onChange, dark, allowNew, newVenue, setNewVenue, id }) {
+  const cur = value === '__new' ? 'その他' : (S[value] ? S[value].league : 'J1');
+  const [lg, setLg] = useState(cur);
+  useEffect(() => { setLg(cur); }, [value]);
+  const list = stadiumsOf(lg).sort((a, b) => (a.custom ? 1 : 0) - (b.custom ? 1 : 0));
+  const pick = l => {
+    setLg(l);
+    const first = stadiumsOf(l)[0];
+    if (S[value] && S[value].league === l) return;
+    onChange(first ? first.id : (allowNew ? '__new' : value));
+  };
+  const chip = on => dark
+    ? (on ? 'bg-[#ffd60a] text-black' : 'bg-white/10 text-white/80')
+    : (on ? 'bg-[#0f3d2e] text-white' : 'bg-slate-100 text-slate-600');
+  const selCls = dark
+    ? 'w-full appearance-none bg-white/10 border-2 border-white/25 rounded-2xl pl-4 pr-10 py-3 text-[18px] font-black text-white'
+    : 'w-full appearance-none bg-slate-50 border-2 border-slate-200 rounded-xl pl-3 pr-9 py-2.5 font-bold';
+  return (
+    <div>
+      <div className="grid grid-cols-4 gap-1.5 mb-2" role="group" aria-label="リーグで絞り込み">
+        {LEAGUE_TABS.map(l => (
+          <button key={l} type="button" onClick={() => pick(l)} aria-pressed={lg === l}
+            className={`min-h-[40px] rounded-xl text-[14px] font-black ${chip(lg === l)}`}>
+            {l}<span className="num font-semibold opacity-70 text-[12px] ml-1">{stadiumsOf(l).length}</span>
+          </button>
+        ))}
+      </div>
+      <div className="relative">
+        <select id={id} value={value} onChange={e => onChange(e.target.value)} className={selCls} aria-label="スタジアム">
+          {list.map(s => <option key={s.id} value={s.id} className="text-black">{s.name}（{clubLabel(s)}）</option>)}
+          {lg === 'その他' && allowNew && <option value="__new" className="text-black">＋ 新しい会場を入力する</option>}
+          {list.length === 0 && !allowNew && <option value="" className="text-black">会場がありません</option>}
+        </select>
+        <Icon n="chev" className={`absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none ${dark ? '' : 'text-slate-500'}`} />
+      </div>
+      {allowNew && value === '__new' && (
+        <div className="mt-2 grid gap-2 bg-amber-50 border-2 border-amber-200 rounded-xl p-3">
+          <p className="text-[12px] font-bold text-amber-900">ホームスタジアム以外の会場（天皇杯・ルヴァン杯・代替開催など）</p>
+          <input value={newVenue.name} onChange={e => setNewVenue({ ...newVenue, name: e.target.value.slice(0, 40) })} placeholder="会場名（例：ユニバー記念競技場）"
+            className="w-full bg-white border-2 border-slate-200 rounded-xl px-3 py-2.5 font-bold" aria-label="会場名" />
+          <input value={newVenue.pref} onChange={e => setNewVenue({ ...newVenue, pref: e.target.value.slice(0, 30) })} placeholder="所在地（任意・例：兵庫・神戸市）"
+            className="w-full bg-white border-2 border-slate-200 rounded-xl px-3 py-2.5" aria-label="所在地" />
+          <p className="text-[12px] text-amber-900/80">登録した会場は「その他」に追加され、座席レビューも閲覧できるようになります。</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- 1. 座席を探す ---------- */
+function SeatsTab({ reviews, stadiumId, setStadiumId }) {
+  const [area, setArea] = useState('すべて');
+  const [tier, setTier] = useState('すべて');
+  const [sort, setSort] = useState('new');
+  const [pr, setPr] = useState(false);
+  const st = S[stadiumId];
+
+  const inStadium = reviews.filter(r => r.stadiumId === stadiumId);
+  const list = useMemo(() => {
+    let x = inStadium.filter(r => (area === 'すべて' || r.area === area) && (tier === 'すべて' || r.tier === tier));
+    x = [...x].sort((a, b) => sort === 'view' ? b.view - a.view || b.date.localeCompare(a.date) : b.date.localeCompare(a.date));
+    return x;
+  }, [reviews, stadiumId, area, tier, sort]);
+
+  const avg = inStadium.length ? (inStadium.reduce((s, r) => s + r.view, 0) / inStadium.length) : 0;
+  const roofDry = inStadium.length ? Math.round(inStadium.filter(r => r.roof === '屋根あり').length / inStadium.length * 100) : 0;
+  const areaAvg = AREAS.map(a => {
+    const rs = inStadium.filter(r => r.area === a);
+    return { a, n: rs.length, v: rs.length ? rs.reduce((s, r) => s + r.view, 0) / rs.length : 0 };
+  });
+
+  return (
+    <div>
+      <header className="bg-[#0f3d2e] text-white px-4 pt-5 pb-5 relative overflow-hidden">
+        <svg className="absolute -right-10 -top-6 opacity-[.12]" width="220" height="160" viewBox="0 0 220 160" aria-hidden="true">
+          <rect x="2" y="2" width="216" height="156" fill="none" stroke="#fff" strokeWidth="3" /><line x1="110" y1="2" x2="110" y2="158" stroke="#fff" strokeWidth="3" />
+          <circle cx="110" cy="80" r="30" fill="none" stroke="#fff" strokeWidth="3" /><rect x="2" y="40" width="36" height="80" fill="none" stroke="#fff" strokeWidth="3" /><rect x="182" y="40" width="36" height="80" fill="none" stroke="#fff" strokeWidth="3" />
+        </svg>
+        <p className="text-[13px] font-bold text-[#ffd60a]">初めて行く人のための座席ガイド</p>
+        <h1 className="text-[24px] font-black leading-tight mt-0.5 mb-3">{st.name}</h1>
+        <StadiumPicker id="stadium" value={stadiumId} onChange={setStadiumId} dark />
+        <p className="mt-2 text-[13px] text-white/75 flex items-center gap-1 flex-wrap"><Icon n="pin" s={14} />{st.pref || '所在地未登録'}・{st.clubs.length ? 'ホーム：' + clubLabel(st) : clubLabel(st)}{st.station ? `・最寄り ${st.station}` : ''}</p>
+
+        <div className="grid grid-cols-3 gap-2 mt-4">
+          <div className="bg-white/10 rounded-2xl px-3 py-2">
+            <p className="text-[12px] text-white/70">平均見やすさ</p>
+            <p className="num text-[30px] leading-none font-extrabold text-[#ffd60a]">{avg ? avg.toFixed(1) : '–'}<span className="text-[15px] text-white/70"> /5</span></p>
+          </div>
+          <div className="bg-white/10 rounded-2xl px-3 py-2">
+            <p className="text-[12px] text-white/70">屋根ありの声</p>
+            <p className="num text-[30px] leading-none font-extrabold">{roofDry}<span className="text-[15px] text-white/70">%</span></p>
+          </div>
+          <div className="bg-white/10 rounded-2xl px-3 py-2">
+            <p className="text-[12px] text-white/70">レビュー数</p>
+            <p className="num text-[30px] leading-none font-extrabold">{inStadium.length}<span className="text-[15px] text-white/70"> 件</span></p>
+          </div>
+        </div>
+      </header>
+
+      {/* エリア別ミニ俯瞰図 */}
+      <section className="px-4 pt-4">
+        <div className="bg-white rounded-3xl p-4 shadow-sm">
+          <p className="text-[13px] font-bold text-slate-500 mb-2">エリアをタップして絞り込み</p>
+          <div className="grid gap-1.5" style={{ gridTemplateColumns: '1fr 2.4fr 1fr', gridTemplateRows: 'auto auto auto' }}>
+            {[
+              { a: 'バック', style: { gridColumn: '2', gridRow: '1' } },
+              { a: 'ホームゴール裏', style: { gridColumn: '1', gridRow: '2' } },
+              { a: 'ビジターゴール裏', style: { gridColumn: '3', gridRow: '2' } },
+              { a: 'メイン', style: { gridColumn: '2', gridRow: '3' } },
+            ].map(({ a, style }) => {
+              const info = areaAvg.find(x => x.a === a);
+              const on = area === a;
+              return (
+                <button key={a} style={style} onClick={() => setArea(on ? 'すべて' : a)} aria-pressed={on}
+                  className={`rounded-xl px-1.5 py-2 min-h-[52px] text-center border-2 transition ${on ? 'bg-[#ffd60a] border-[#0f3d2e]' : 'bg-slate-50 border-slate-200'}`}>
+                  <span className="block text-[12px] font-black leading-tight">{a.replace('ゴール裏', '\nゴール裏').split('\n').map((t, i) => <span key={i} className="block">{t}</span>)}</span>
+                  <span className="num block text-[15px] font-extrabold text-slate-700">{info.n ? `★${info.v.toFixed(1)}` : '—'}<span className="text-[12px] text-slate-500 font-semibold"> ({info.n})</span></span>
+                </button>
+              );
+            })}
+            <div style={{ gridColumn: '2', gridRow: '2' }} className="rounded-lg bg-[#1f7a4d] relative min-h-[70px] overflow-hidden" aria-hidden="true">
+              <div className="absolute inset-1.5 border-2 border-white/70 rounded-sm" />
+              <div className="absolute left-1/2 top-1.5 bottom-1.5 border-l-2 border-white/70" />
+              <div className="absolute left-1/2 top-1/2 w-7 h-7 -ml-3.5 -mt-3.5 border-2 border-white/70 rounded-full" />
+              <div className="absolute left-1.5 top-1/2 w-3 h-7 -mt-3.5 border-2 border-l-0 border-white/70" />
+              <div className="absolute right-1.5 top-1/2 w-3 h-7 -mt-3.5 border-2 border-r-0 border-white/70" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* フィルター */}
+      <section className="px-4 pt-4 space-y-2">
+        <div className="flex gap-2 overflow-x-auto noscroll -mx-4 px-4">
+          {['すべて', ...AREAS].map(a => (
+            <button key={a} onClick={() => setArea(a)} aria-pressed={area === a}
+              className={`shrink-0 min-h-[40px] px-4 rounded-full text-[14px] font-bold border-2 ${area === a ? 'bg-[#0f3d2e] text-white border-[#0f3d2e]' : 'bg-white border-slate-200 text-slate-700'}`}>{a}</button>
+          ))}
+        </div>
+        <div className="flex gap-2 items-center">
+          <div className="flex gap-1.5 overflow-x-auto noscroll flex-1">
+            {['すべて', ...TIERS].map(t => (
+              <button key={t} onClick={() => setTier(t)} aria-pressed={tier === t}
+                className={`shrink-0 min-h-[36px] px-3 rounded-full text-[13px] font-bold ${tier === t ? 'bg-[#ffd60a] text-black' : 'bg-white text-slate-600'}`}>{t === 'すべて' ? '全階層' : t}</button>
+            ))}
+          </div>
+          <label htmlFor="sort" className="sr-only">並び替え</label>
+          <select id="sort" value={sort} onChange={e => setSort(e.target.value)} className="shrink-0 bg-white rounded-full px-3 min-h-[36px] text-[13px] font-bold border border-slate-200" style={{ fontSize: 13 }}>
+            <option value="new">新しい順</option><option value="view">見やすい順</option>
+          </select>
+        </div>
+      </section>
+
+      {/* レビュー一覧 */}
+      <section className="px-4 pt-3 pb-4 space-y-3">
+        <p className="text-[13px] text-slate-500 font-bold">{list.length}件のレビュー</p>
+        {list.length === 0 && (
+          <div className="bg-white rounded-3xl p-6 text-center text-slate-500">
+            <p className="font-bold">この条件のレビューはまだありません</p>
+            <p className="text-[14px] mt-1">「記録をつける」から最初のレビューを投稿できます。</p>
+          </div>
+        )}
+        {list.map(r => (
+          <article key={r.id} className={`bg-white rounded-3xl p-4 shadow-sm ${r.mine ? 'ring-2 ring-[#ffd60a]' : ''}`}>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-[17px] font-black leading-snug">{r.area}{r.area.includes('ゴール裏') ? '' : 'スタンド'} <span className="text-slate-500 font-bold">{r.tier}</span></h3>
+                <p className="text-[12px] text-slate-500 mt-0.5">{fmtDate(r.date)}・{r.by}{r.mine && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-[#ffd60a] text-black font-bold">あなたの投稿</span>}</p>
+              </div>
+              <div className="text-right shrink-0">
+                <Stars v={r.view} />
+                <p className="num text-[13px] text-slate-500 font-semibold mt-0.5">見やすさ {r.view}.0</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5 mt-3">
+              <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[13px] font-bold ${ROOF_TONE[r.roof]}`}><Icon n={ROOF_ICON[r.roof]} s={14} />{r.roof}</span>
+              <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[13px] font-bold ${DIST_TONE[r.distance]}`}><Icon n="dist" s={14} />ピッチ{r.distance}</span>
+            </div>
+            <p className="mt-2.5 text-[15px] leading-relaxed text-slate-800">{r.memo}</p>
+          </article>
+        ))}
+        <p className="text-[12px] text-slate-400 text-center pt-1">表示中のレビューは試作用のサンプルです</p>
+      </section>
+
+      {/* PR枠 */}
+      <div className="sticky bottom-[76px] px-4 pb-3 pt-2 bg-gradient-to-t from-[#eef1ee] via-[#eef1ee] to-transparent">
+        <button onClick={() => setPr(true)} className="w-full min-h-[56px] rounded-2xl bg-[#14181f] text-white flex items-center gap-3 px-4 shadow-lg active:scale-[.99]">
+          <span className="flex -space-x-1"><span className="w-9 h-9 rounded-full bg-[#ffd60a] text-black grid place-items-center"><Icon n="hotel" s={18} /></span><span className="w-9 h-9 rounded-full bg-white text-black grid place-items-center"><Icon n="train" s={18} /></span></span>
+          <span className="text-left flex-1 leading-tight"><span className="block text-[15px] font-black">このスタジアム周辺のホテル・新幹線を探す</span><span className="block text-[12px] text-white/60">アウェイ遠征の方へ</span></span>
+          <span className="text-[11px] font-bold border border-white/40 rounded px-1">PR</span>
+        </button>
+      </div>
+
+      <Sheet open={pr} onClose={() => setPr(false)} title={`${st.name} 遠征プラン`}>
+        <p className="text-[14px] text-slate-600">提携予約サービスの広告枠（プレースホルダー）です。本番では {st.name} 周辺のホテル・交通の検索結果がここに表示されます。</p>
+        <div className="mt-4 space-y-3">
+          {[
+            { i: 'hotel', t: '周辺ホテルを探す', d: `${st.station || st.pref || st.name}周辺・試合日の空室` },
+            { i: 'train', t: '新幹線・特急を探す', d: st.shinkansen ? `最寄りの新幹線駅：${st.shinkansen}` : `${st.pref || st.name}方面への新幹線・特急` },
+            { i: 'cal', t: '宿泊＋往復のセットプラン', d: '日帰りが難しいナイトゲーム向け' },
+          ].map(x => (
+            <div key={x.t} className="flex items-center gap-3 border-2 border-dashed border-slate-300 rounded-2xl p-3">
+              <span className="w-11 h-11 rounded-xl bg-slate-100 grid place-items-center shrink-0"><Icon n={x.i} /></span>
+              <span className="flex-1"><span className="block font-black">{x.t}</span><span className="block text-[13px] text-slate-500">{x.d}</span></span>
+              <span className="text-[11px] font-bold text-slate-500 border border-slate-300 rounded px-1">PR枠</span>
+            </div>
+          ))}
+        </div>
+      </Sheet>
+    </div>
+  );
+}
+
+/* ---------- 2. 記録をつける ---------- */
+function blankForm(myTeam, stadiumId) {
+  return { date: todayStr(), stadiumId, home: myTeam, away: TEAMS.find(t => t.id !== myTeam).id, hs: '', as: '', result: '', area: 'メイン', tier: '1階中〜後列', view: 0, roof: '屋根あり', distance: '標準', memo: '' };
+}
+function Field({ label, children, hint }) {
+  return (
+    <div className="bg-white rounded-3xl p-4 shadow-sm">
+      <div className="flex items-baseline justify-between mb-2"><p className="text-[14px] font-black">{label}</p>{hint && <p className="text-[12px] text-slate-500">{hint}</p>}</div>
+      {children}
+    </div>
+  );
+}
+function RecordTab({ myTeam, onSubmit, defaultStadium, onAddVenue }) {
+  const [f, setF] = useState(() => blankForm(myTeam, defaultStadium));
+  const [nv, setNv] = useState({ name: '', pref: '' });
+  const [err, setErr] = useState('');
+  const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+
+  // スコアと応援チームから勝敗を自動判定（手動で変更も可）
+  useEffect(() => {
+    if (f.hs === '' || f.as === '') return;
+    const mine = f.home === myTeam ? 'home' : f.away === myTeam ? 'away' : null;
+    if (!mine) return;
+    const h = +f.hs, a = +f.as;
+    const r = h === a ? 'D' : (h > a) === (mine === 'home') ? 'W' : 'L';
+    set('result', r);
+  }, [f.hs, f.as, f.home, f.away, myTeam]);
+
+  const sel = 'w-full appearance-none bg-slate-50 border-2 border-slate-200 rounded-xl px-3 py-2.5 font-bold';
+  const submit = e => {
+    e.preventDefault();
+    if (f.home === f.away) return setErr('ホームとアウェイに同じクラブは選べません');
+    if (f.hs === '' || f.as === '') return setErr('スコアを入力してください');
+    if (!f.result) return setErr('応援チームの勝敗を選んでください');
+    if (!f.view) return setErr('見やすさを★で評価してください');
+    let stadiumId = f.stadiumId;
+    if (stadiumId === '__new') {
+      const name = nv.name.trim();
+      if (!name) return setErr('「その他」の会場名を入力してください');
+      const same = Object.values(S).find(x => x.name === name);
+      stadiumId = same ? same.id : onAddVenue({ name, pref: nv.pref.trim() });
+      setNv({ name: '', pref: '' });
+    }
+    setErr('');
+    onSubmit({ ...f, stadiumId, id: 'm' + Date.now(), hs: +f.hs, as: +f.as, memo: f.memo.trim() });
+    setF(blankForm(myTeam, stadiumId));
+  };
+  const scoreBtn = (k, d) => set(k, String(Math.max(0, Math.min(20, (+f[k] || 0) + d))));
+
+  return (
+    <form onSubmit={submit} className="pb-6">
+      <header className="bg-[#0f3d2e] text-white px-4 pt-5 pb-5">
+        <p className="text-[13px] font-bold text-[#ffd60a]">1試合 = 1ログ = 1レビュー</p>
+        <h1 className="text-[28px] font-black leading-tight mt-0.5">今日の観戦を記録</h1>
+        <p className="text-[13px] text-white/75 mt-1">座席の項目は「座席を探す」に匿名レビューとしても掲載されます。</p>
+      </header>
+
+      <div className="px-4 pt-4 space-y-3">
+        <Field label="試合">
+          <label className="block"><span className="text-[12px] text-slate-500 font-bold">観戦日</span>
+            <input type="date" value={f.date} onChange={e => set('date', e.target.value)} className={sel} required /></label>
+          <div className="mt-3">
+            <span className="text-[12px] text-slate-500 font-bold">スタジアム <span className="font-medium">・ホームクラブを選ぶと自動で切り替わります</span></span>
+            <div className="mt-1"><StadiumPicker value={f.stadiumId} onChange={v => set('stadiumId', v)} allowNew newVenue={nv} setNewVenue={setNv} /></div>
+          </div>
+
+          <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 items-end">
+            {[['home', 'hs', 'ホーム'], null, ['away', 'as', 'アウェイ']].map((x, i) => x === null ? (
+              <span key="vs" className="num text-[22px] font-extrabold text-slate-400 pb-14">VS</span>
+            ) : (
+              <div key={x[0]}>
+                <span className="text-[12px] text-slate-500 font-bold">{x[2]}</span>
+                <div className="h-1.5 rounded-full mb-1 flex overflow-hidden"><span className="flex-1" style={{ background: T[f[x[0]]].c1 }} /><span className="flex-1" style={{ background: T[f[x[0]]].c2 }} /></div>
+                <select value={f[x[0]]} onChange={e => { const v = e.target.value; set(x[0], v); if (x[0] === 'home' && f.stadiumId !== '__new') set('stadiumId', T[v].home); }} className={sel + ' text-[15px]'} aria-label={`${x[2]}クラブ`}>
+                  {LEAGUES.map(lg => (
+                    <optgroup key={lg} label={lg}>
+                      {TEAMS.filter(t => t.league === lg).map(t => <option key={t.id} value={t.id}>{t.short}{t.id === myTeam ? '（応援）' : ''}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+                <div className="flex items-center mt-2 bg-slate-50 rounded-xl border-2 border-slate-200">
+                  <button type="button" onClick={() => scoreBtn(x[1], -1)} className="w-11 h-12 text-[22px] font-black text-slate-500" aria-label={`${x[2]}のスコアを1減らす`}>−</button>
+                  <input inputMode="numeric" value={f[x[1]]} onChange={e => set(x[1], e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="-"
+                    className="num w-full text-center bg-transparent text-[28px] font-extrabold" aria-label={`${x[2]}のスコア`} />
+                  <button type="button" onClick={() => scoreBtn(x[1], 1)} className="w-11 h-12 text-[22px] font-black text-slate-500" aria-label={`${x[2]}のスコアを1増やす`}>＋</button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <p className="text-[12px] text-slate-500 font-bold mt-3 mb-1">応援チーム（{T[myTeam].short}）の勝敗 <span className="font-medium">・スコアから自動入力</span></p>
+          <Seg options={RESULTS} value={f.result} onChange={v => set('result', v)}
+            render={(o, on) => <span className="text-[18px] font-black" style={{ color: on ? '#fff' : o.c }}>{o.label}</span>} />
+        </Field>
+
+        <Field label="座席">
+          <p className="text-[12px] text-slate-500 font-bold mb-1">エリア</p>
+          <Seg options={AREAS} value={f.area} onChange={v => set('area', v)} cols={2} />
+          <p className="text-[12px] text-slate-500 font-bold mt-3 mb-1">階層</p>
+          <Seg options={TIERS} value={f.tier} onChange={v => set('tier', v)} />
+        </Field>
+
+        <Field label="見やすさ" hint={f.view ? ['', 'かなり見づらい', 'やや見づらい', 'ふつう', '見やすい', '最高'][f.view] : 'タップで評価'}>
+          <Stars v={f.view} onChange={v => set('view', v)} />
+        </Field>
+
+        <Field label="屋根・濡れやすさ">
+          <Seg options={ROOFS} value={f.roof} onChange={v => set('roof', v)} render={o => <span className="inline-flex items-center gap-1"><Icon n={ROOF_ICON[o]} s={16} />{o}</span>} />
+        </Field>
+
+        <Field label="ピッチまでの距離">
+          <Seg options={DISTS} value={f.distance} onChange={v => set('distance', v)} />
+        </Field>
+
+        <Field label="ひとことメモ" hint={<span className={f.memo.length > 140 ? 'text-red-600 font-bold' : ''}>{f.memo.length} / 140</span>}>
+          <textarea value={f.memo} onChange={e => set('memo', e.target.value.slice(0, 140))} rows={3} maxLength={140}
+            placeholder="例：前列は迫力満点。夏は西日が強いので帽子必須。"
+            className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-3 py-2.5 leading-relaxed" />
+        </Field>
+
+        {err && <p className="text-red-700 bg-red-50 rounded-xl px-3 py-2 font-bold text-[14px]" role="alert">{err}</p>}
+        <button type="submit" className="w-full min-h-[56px] rounded-2xl bg-[#ffd60a] text-black text-[18px] font-black shadow-md active:scale-[.99] flex items-center justify-center gap-2">
+          <Icon n="check" sw={3} />記録してレビューを公開
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/* ---------- 3. マイページ ---------- */
+function shareText(log, stats) {
+  const h = T[log.home], a = T[log.away], st = S[log.stadiumId];
+  return `${fmtDate(log.date)} ${st.name}\n${h.short} ${log.hs}-${log.as} ${a.short}（${R[log.result].label}）\n座席：${log.area} ${log.tier} 見やすさ${'★'.repeat(log.view)}${'☆'.repeat(5 - log.view)}\n今季の観戦勝率 ${stats.rate}%（${stats.w}勝${stats.d}分${stats.l}敗）\n#Jリーグ #観戦ログ`;
+}
+function ShareCard({ log, stats, myTeam }) {
+  const h = T[log.home], a = T[log.away], st = S[log.stadiumId], me = T[myTeam], r = R[log.result];
+  return (
+    <div className="relative aspect-square w-full rounded-2xl overflow-hidden text-white select-none" style={{ background: '#0b0f14' }}>
+      <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${h.c1} 0 48%, transparent 48% 52%, ${a.c1} 52% 100%)`, opacity: .9 }} />
+      <div className="absolute inset-0" style={{ background: 'radial-gradient(circle at 50% 50%, rgba(0,0,0,.55), rgba(0,0,0,.15) 70%)' }} />
+      <div className="relative h-full flex flex-col p-[6%]">
+        <div className="flex justify-between items-start text-[12px] font-bold">
+          <span className="bg-black/40 rounded-full px-2.5 py-1">{fmtDate(log.date)}</span>
+          <span className="bg-black/40 rounded-full px-2.5 py-1 flex items-center gap-1"><Icon n="pin" s={12} />{st.name}</span>
+        </div>
+        <div className="flex-1 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-center">
+          <div><p className="text-[12px] opacity-80">HOME</p><p className="text-[22px] font-black leading-tight">{h.short}</p></div>
+          <div>
+            <p className="num text-[64px] font-extrabold leading-none tracking-tight">{log.hs}<span className="opacity-60 mx-1">-</span>{log.as}</p>
+            <span className="inline-block mt-1 px-3 py-0.5 rounded-full text-[15px] font-black" style={{ background: r.c }}>{me.short} {r.label}</span>
+          </div>
+          <div><p className="text-[12px] opacity-80">AWAY</p><p className="text-[22px] font-black leading-tight">{a.short}</p></div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="bg-black/45 rounded-xl p-2.5">
+            <p className="text-[11px] opacity-80">観戦勝率</p>
+            <p className="num text-[30px] font-extrabold leading-none text-[#ffd60a]">{stats.rate}<span className="text-[15px]">%</span></p>
+            <p className="text-[11px] opacity-80 mt-0.5">{stats.w}勝{stats.d}分{stats.l}敗 / {stats.venues.size}会場制覇</p>
+          </div>
+          <div className="bg-black/45 rounded-xl p-2.5">
+            <p className="text-[11px] opacity-80">座席評価</p>
+            <div className="mt-1"><Stars v={log.view} s={15} /></div>
+            <p className="text-[11px] opacity-90 mt-1 leading-tight">{log.area} {log.tier}<br />{log.roof}・ピッチ{log.distance}</p>
+          </div>
+        </div>
+        <p className="text-[10px] opacity-70 text-right mt-2 font-bold">MY MATCHDAY LOG</p>
+      </div>
+    </div>
+  );
+}
+function MyTab({ logs, myTeam, setMyTeam, onDelete }) {
+  const [share, setShare] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [conqLg, setConqLg] = useState(() => (S[T[myTeam].home] || {}).league || 'J1');
+  const stats = calcStats(logs);
+  const me = T[myTeam];
+  const sorted = [...logs].sort((a, b) => b.date.localeCompare(a.date));
+  const pct = n => stats.n ? (n / stats.n) * 100 : 0;
+
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(shareText(share, stats)); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch (e) { setCopied('ng'); }
+  };
+
+  return (
+    <div className="pb-6">
+      <header className="px-4 pt-5 pb-6 relative overflow-hidden" style={{ background: me.c1, color: textOn(me.c1) }}>
+        <div className="absolute right-0 top-0 bottom-0 w-1/3" style={{ background: `linear-gradient(105deg, transparent 0 30%, ${me.c2} 30% 100%)`, opacity: .85 }} aria-hidden="true" />
+        <div className="relative">
+          <label className="text-[12px] font-bold opacity-80" htmlFor="myteam">応援クラブ・{me.league}</label>
+          <div className="relative w-max max-w-full">
+            <select id="myteam" value={myTeam} onChange={e => setMyTeam(e.target.value)} className="appearance-none bg-transparent text-[26px] font-black pr-8" style={{ color: 'inherit' }}>
+              {LEAGUES.map(lg => (
+                <optgroup key={lg} label={lg} className="text-black">
+                  {TEAMS.filter(t => t.league === lg).map(t => <option key={t.id} value={t.id} className="text-black">{t.name}</option>)}
+                </optgroup>
+              ))}
+            </select>
+            <Icon n="chev" className="absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+          <p className="text-[13px] opacity-80">勝敗は記録時の「応援チームの勝敗」で集計</p>
+        </div>
+      </header>
+
+      <section className="px-4 -mt-3 relative grid grid-cols-2 gap-3">
+        <div className="bg-white rounded-3xl p-4 shadow-sm">
+          <p className="text-[13px] font-bold text-slate-500">通算観戦</p>
+          <p className="num text-[52px] font-extrabold leading-none mt-1">{stats.n}<span className="text-[18px] text-slate-500 ml-1">試合</span></p>
+        </div>
+        <div className="bg-[#14181f] text-white rounded-3xl p-4 shadow-sm">
+          <p className="text-[13px] font-bold text-white/70">観戦勝率</p>
+          <p className="num text-[52px] font-extrabold leading-none mt-1 text-[#ffd60a]">{stats.rate}<span className="text-[20px]">%</span></p>
+        </div>
+        <div className="bg-white rounded-3xl p-4 shadow-sm col-span-2">
+          <div className="flex items-baseline justify-between">
+            <p className="text-[13px] font-bold text-slate-500">勝敗内訳</p>
+            <p className="num text-[26px] font-extrabold"><span style={{ color: R.W.c }}>{stats.w}</span><span className="text-[15px] text-slate-500">勝 </span><span style={{ color: R.D.c }}>{stats.d}</span><span className="text-[15px] text-slate-500">分 </span><span style={{ color: R.L.c }}>{stats.l}</span><span className="text-[15px] text-slate-500">敗</span></p>
+          </div>
+          <div className="flex h-4 rounded-full overflow-hidden mt-2 bg-slate-100" role="img" aria-label={`${stats.w}勝${stats.d}分${stats.l}敗`}>
+            <span style={{ width: pct(stats.w) + '%', background: R.W.c }} /><span style={{ width: pct(stats.d) + '%', background: R.D.c }} /><span style={{ width: pct(stats.l) + '%', background: R.L.c }} />
+          </div>
+        </div>
+        <div className="bg-white rounded-3xl p-4 shadow-sm col-span-2">
+          <div className="flex items-baseline justify-between">
+            <p className="text-[13px] font-bold text-slate-500 flex items-center gap-1"><Icon n="flag" s={15} />スタジアム制覇</p>
+            <p className="num text-[34px] font-extrabold leading-none">{stats.venues.size}<span className="text-[18px] text-slate-500"> / {HOME_VENUES.length}会場</span></p>
+          </div>
+          <p className="text-[12px] text-slate-500 mt-0.5">J1〜J3全60クラブのホーム（味の素スタジアムは2クラブ共用）{stats.others.length ? `＋その他会場 ${stats.others.length}` : ''}</p>
+          <div className="mt-3 space-y-2">
+            {LEAGUES.map(lg => (
+              <button key={lg} type="button" onClick={() => setConqLg(lg)} className="w-full flex items-center gap-2 text-left" aria-pressed={conqLg === lg}>
+                <span className={`w-9 text-[14px] font-black ${conqLg === lg ? 'text-[#0f3d2e]' : 'text-slate-500'}`}>{lg}</span>
+                <span className="flex-1 h-3 rounded-full bg-slate-100 overflow-hidden"><span className="block h-full rounded-full" style={{ width: (stats.byLeague[lg] / LEAGUE_VENUES[lg] * 100) + '%', background: '#0f3d2e' }} /></span>
+                <span className="num w-12 text-right text-[16px] font-extrabold">{stats.byLeague[lg]}<span className="text-slate-400 text-[13px]">/{LEAGUE_VENUES[lg]}</span></span>
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-4 gap-1.5 mt-3" role="group" aria-label="会場一覧のリーグ">
+            {LEAGUE_TABS.map(lg => (
+              <button key={lg} type="button" onClick={() => setConqLg(lg)} aria-pressed={conqLg === lg}
+                className={`min-h-[36px] rounded-lg text-[13px] font-black ${conqLg === lg ? 'bg-[#0f3d2e] text-white' : 'bg-slate-100 text-slate-600'}`}>{lg}</button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {stadiumsOf(conqLg).map(s => {
+              const n = logs.filter(l => l.stadiumId === s.id).length;
+              return <span key={s.id} className={`text-[12px] font-bold px-2.5 py-1 rounded-full ${n ? 'bg-[#0f3d2e] text-white' : 'bg-slate-100 text-slate-400'}`}>{n ? '✓ ' : ''}{s.name}{n ? ` ×${n}` : ''}</span>;
+            })}
+          </div>
+        </div>
+      </section>
+
+      <section className="px-4 pt-5 space-y-3">
+        <h2 className="text-[18px] font-black">観戦ログ</h2>
+        {sorted.length === 0 && <p className="bg-white rounded-3xl p-6 text-center text-slate-500 font-bold">まだ記録がありません</p>}
+        {sorted.map(l => {
+          const r = R[l.result];
+          return (
+            <article key={l.id} className="bg-white rounded-3xl shadow-sm overflow-hidden flex">
+              <div className="w-14 shrink-0 grid place-items-center text-white" style={{ background: r.c }}>
+                <span className="text-[24px] font-black">{r.label}</span>
+              </div>
+              <div className="flex-1 p-3.5">
+                <p className="text-[12px] text-slate-500 font-bold">{fmtDate(l.date)}・{S[l.stadiumId].name}</p>
+                <div className="flex items-center gap-2 mt-1 flex-wrap">
+                  <TeamChip id={l.home} /><span className="num text-[22px] font-extrabold">{l.hs} - {l.as}</span><TeamChip id={l.away} />
+                </div>
+                <div className="flex items-center gap-2 mt-1.5 text-[13px] text-slate-600 flex-wrap">
+                  <span className="font-bold">{l.area}・{l.tier}</span><Stars v={l.view} s={13} />
+                </div>
+                {l.memo && <p className="text-[14px] text-slate-700 mt-1.5 leading-relaxed">{l.memo}</p>}
+                <div className="flex gap-2 mt-3">
+                  <button onClick={() => { setShare(l); setCopied(false); }} className="flex-1 min-h-[44px] rounded-xl bg-[#14181f] text-white text-[14px] font-bold flex items-center justify-center gap-1.5">
+                    <span className="num font-extrabold text-[16px]">𝕏</span>でシェア用カードを表示
+                  </button>
+                  <button onClick={() => onDelete(l.id)} className="min-h-[44px] px-3 rounded-xl bg-slate-100 text-slate-500 text-[13px] font-bold" aria-label="このログを削除">削除</button>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+        <p className="text-[12px] text-slate-400 text-center">初期表示のログは試作用のサンプルです</p>
+      </section>
+
+      <Sheet open={!!share} onClose={() => setShare(null)} title="シェア用カード" dark>
+        {share && <>
+          <ShareCard log={share} stats={stats} myTeam={myTeam} />
+          <p className="text-[13px] text-white/60 mt-3">画像として保存するには、このカードをスクリーンショットしてください。</p>
+          <pre className="mt-3 bg-white/5 rounded-xl p-3 text-[13px] whitespace-pre-wrap font-sans text-white/85">{shareText(share, stats)}</pre>
+          <div className="grid grid-cols-2 gap-2 mt-3">
+            <button onClick={copy} className="min-h-[48px] rounded-xl bg-white/10 font-bold flex items-center justify-center gap-1.5">
+              <Icon n={copied === true ? 'check' : 'copy'} s={16} />{copied === true ? 'コピーしました' : copied === 'ng' ? 'コピーできません' : '投稿文をコピー'}
+            </button>
+            <a href={'https://twitter.com/intent/tweet?text=' + encodeURIComponent(shareText(share, stats))} target="_blank" rel="noopener"
+              className="min-h-[48px] rounded-xl bg-white text-black font-black flex items-center justify-center gap-1.5">
+              𝕏 で投稿する<Icon n="ext" s={14} />
+            </a>
+          </div>
+        </>}
+      </Sheet>
+    </div>
+  );
+}
+
+/* ---------- App ---------- */
+function App() {
+  const saved = useMemo(load, []);
+  const [tab, setTab] = useState('seats');
+  const [logs, setLogs] = useState(saved ? saved.logs : SEED_LOGS);
+  const [myTeam, setMyTeam] = useState(saved && T[saved.myTeam] ? saved.myTeam : 'yokohama');
+  const [venues, setVenues] = useState(saved && Array.isArray(saved.venues) ? saved.venues : SEED_VENUES);
+  // ユーザー登録会場を参照表へ反映（描画前に同期）
+  S = Object.fromEntries([...BASE_STADIUMS, ...venues].map(s => [s.id, s]));
+  const [stadiumId, setStadiumId] = useState('nissan');
+  const [toast, setToast] = useState(null);
+
+  useEffect(() => save({ logs, myTeam, venues }), [logs, myTeam, venues]);
+  const addVenue = ({ name, pref }) => {
+    const v = { id: 'v-' + Date.now(), name, pref, clubs: [], league: 'その他', custom: true };
+    S = { ...S, [v.id]: v };
+    setVenues(p => [...p, v]);
+    return v.id;
+  };
+  useEffect(() => { window.scrollTo(0, 0); }, [tab]);
+
+  const reviews = useMemo(() => [
+    ...SEED_REVIEWS,
+    ...logs.map(l => ({ id: 'u-' + l.id, stadiumId: l.stadiumId, area: l.area, tier: l.tier, view: l.view, roof: l.roof, distance: l.distance, memo: l.memo || '（メモなし）', date: l.date, by: '観戦ログ投稿', mine: true })),
+  ], [logs]);
+
+  const submit = log => {
+    setLogs(p => [...p, log]);
+    setStadiumId(log.stadiumId);
+    setToast(log);
+    window.scrollTo(0, 0);
+  };
+  const del = id => setLogs(p => p.filter(l => l.id !== id));
+
+  const NAV = [{ k: 'seats', label: '座席を探す', i: 'search' }, { k: 'record', label: '記録をつける', i: 'pen' }, { k: 'my', label: 'マイページ', i: 'user' }];
+
+  return (
+    <div className="max-w-md mx-auto min-h-screen bg-[#eef1ee] relative pb-[84px] shadow-2xl">
+      {tab === 'seats' && <SeatsTab reviews={reviews} stadiumId={stadiumId} setStadiumId={setStadiumId} />}
+      {tab === 'record' && <RecordTab myTeam={myTeam} onSubmit={submit} defaultStadium={stadiumId} onAddVenue={addVenue} />}
+      {tab === 'my' && <MyTab logs={logs} myTeam={myTeam} setMyTeam={setMyTeam} onDelete={del} />}
+
+      {toast && (
+        <div className="fixed left-0 right-0 bottom-[84px] z-40 px-4 max-w-md mx-auto" role="status">
+          <div className="bg-[#14181f] text-white rounded-2xl p-4 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <span className="w-9 h-9 rounded-full bg-[#ffd60a] text-black grid place-items-center shrink-0"><Icon n="check" sw={3} /></span>
+              <div className="flex-1">
+                <p className="font-black">記録しました</p>
+                <p className="text-[13px] text-white/70">マイページの戦績と、{S[toast.stadiumId].name}の座席レビューに反映済みです。</p>
+              </div>
+              <button onClick={() => setToast(null)} className="w-9 h-9 grid place-items-center" aria-label="閉じる"><Icon n="x" s={16} /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 mt-3">
+              <button onClick={() => { setTab('my'); setToast(null); }} className="min-h-[44px] rounded-xl bg-white/10 font-bold text-[14px]">戦績を見る</button>
+              <button onClick={() => { setTab('seats'); setToast(null); }} className="min-h-[44px] rounded-xl bg-[#ffd60a] text-black font-black text-[14px]">レビューを見る</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <nav className="fixed bottom-0 left-0 right-0 z-30 max-w-md mx-auto bg-white border-t border-slate-200 grid grid-cols-3 pb-[env(safe-area-inset-bottom)]" aria-label="メイン">
+        {NAV.map(n => {
+          const on = tab === n.k;
+          return (
+            <button key={n.k} onClick={() => setTab(n.k)} aria-current={on ? 'page' : undefined}
+              className={`h-[76px] flex flex-col items-center justify-center gap-1 text-[12px] font-bold ${on ? 'text-[#0f3d2e]' : 'text-slate-400'}`}>
+              {n.k === 'record'
+                ? <span className={`w-12 h-12 -mt-5 rounded-2xl grid place-items-center shadow-lg ${on ? 'bg-[#0f3d2e] text-[#ffd60a]' : 'bg-[#ffd60a] text-black'}`}><Icon n={n.i} s={22} /></span>
+                : <span className={`px-4 py-1 rounded-full ${on ? 'bg-[#ffd60a]/60' : ''}`}><Icon n={n.i} s={22} /></span>}
+              {n.label}
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+}
+</script>
+</body>
+</html>
