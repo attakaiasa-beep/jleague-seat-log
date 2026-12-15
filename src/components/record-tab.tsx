@@ -2,9 +2,9 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { AREAS, DISTS, LEAGUES, NEUTRAL, RESULTS, ROOFS, ROOF_ICON, T, TEAMS, TIERS, WEATHERS, WEATHER_ICON, homeClubOf } from "@/lib/master-data";
-import { ROUGH_SEATS, ROUGH_SEAT_NAMES, seatGroupsOf } from "@/lib/seat-categories";
+import { ROUGH_SEATS, ROUGH_SEAT_NAMES, isRoughSeat, seatGroupsOf, seatNamesOf } from "@/lib/seat-categories";
 import { FIRST_MATCH_DAY, judgeResult, todayStr } from "@/lib/stats";
-import type { MatchResult, NewVenue, NewWatchLog, StadiumMap, Weather } from "@/lib/types";
+import type { MatchResult, NewVenue, NewWatchLog, StadiumMap, WatchLog, Weather } from "@/lib/types";
 import { Icon } from "./icon";
 import { NEW_VENUE, StadiumPicker } from "./stadium-picker";
 import { Seg, Stars } from "./ui";
@@ -25,9 +25,22 @@ const SEAT_MODES = [{ k: "detail", label: "席種から選ぶ" }, { k: "rough", 
 /** 席種から選ぶときのエリアと階層の初期値 */
 const DEFAULT_SEAT = { area: "メイン", tier: "1階中〜後列", seat: "", seatFree: "" } as const;
 
-function blankForm(myTeam: string, stadiumId: string): Form {
+/** 新規の記録。応援クラブとその本拠地から始める */
+function blankForm(myTeam: string): Form {
   const away = TEAMS.find(t => t.id !== myTeam)!.id;
-  return { date: todayStr(), stadiumId, stadiumPicked: false, home: myTeam, away, hs: "0", as: "0", result: judgeResult(myTeam, myTeam, away, 0, 0) ?? "", ...DEFAULT_SEAT, rough: false, weather: "", view: 0, roof: "屋根あり", distance: "標準", memo: "", impressions: "" };
+  return { date: todayStr(), stadiumId: T[myTeam].home, stadiumPicked: false, home: myTeam, away, hs: "0", as: "0", result: judgeResult(myTeam, myTeam, away, 0, 0) ?? "", ...DEFAULT_SEAT, rough: false, weather: "", view: 0, roof: "屋根あり", distance: "標準", memo: "", impressions: "" };
+}
+
+/** 保存済みの記録を、そのままフォームに戻す */
+function formOf(log: WatchLog, stadiums: StadiumMap): Form {
+  const rough = isRoughSeat(log), seat = log.seatCategory ?? "";
+  const listed = rough || !seat || seatNamesOf(stadiums[log.stadiumId]).includes(seat);
+  return {
+    date: log.date, stadiumId: log.stadiumId, stadiumPicked: true, home: log.home, away: log.away,
+    hs: String(log.hs), as: String(log.as), result: log.result ?? "",
+    area: log.area, tier: log.tier, rough, seat: listed ? seat : FREE_SEAT, seatFree: listed ? "" : seat,
+    weather: log.weather ?? "", view: log.view, roof: log.roof, distance: log.distance, memo: log.memo, impressions: log.impressions,
+  };
 }
 
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
@@ -42,9 +55,10 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
 type Props = {
   myTeam: string;
   stadiums: StadiumMap;
-  defaultStadium: string;
-  /** 保存に成功したら、記録された会場の id を返す */
-  onSubmit: (log: NewWatchLog, venue: NewVenue | null) => Promise<string>;
+  /** 渡すと、その記録の編集になる。対象を変えるときは key も変えること */
+  editing: WatchLog | null;
+  onCancel: () => void;
+  onSubmit: (log: NewWatchLog, venue: NewVenue | null) => Promise<void>;
 };
 
 /** 会場が変わったら、前の会場の席種は選び直してもらう。大まかな区分は全会場共通なので残す */
@@ -52,8 +66,8 @@ function withStadium(prev: Form, next: Form): Form {
   return prev.rough || prev.stadiumId === next.stadiumId ? next : { ...next, seat: "", seatFree: "" };
 }
 
-export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props) {
-  const [f, setF] = useState(() => blankForm(myTeam, defaultStadium));
+export function RecordTab({ myTeam, stadiums, editing, onCancel, onSubmit }: Props) {
+  const [f, setF] = useState(() => editing ? formOf(editing, stadiums) : blankForm(myTeam));
   const [nv, setNv] = useState<NewVenue>({ name: "", pref: "" });
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
@@ -111,12 +125,13 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
     setSaving(true);
     try {
       const { date, home, away, area, tier, view, roof, distance } = f;
-      const stadiumId = await onSubmit({
+      await onSubmit({
         date, stadiumId: f.stadiumId, home, away, hs: +f.hs, as: +f.as, result: f.result || null,
         area, tier, seatCategory, weather: f.weather, view, roof, distance, memo: f.memo.trim(), impressions: f.impressions.trim(),
       }, venue);
+      if (editing) return; // 画面はこのあと閉じられる
       setNv({ name: "", pref: "" });
-      setF({ ...blankForm(myTeam, stadiumId), rough: f.rough }); // 過去の試合を続けて入力しやすいように残す
+      setF({ ...blankForm(myTeam), rough: f.rough });
     } catch (e) {
       setErr(`保存できませんでした。入力内容は残っています（${e instanceof Error ? e.message : e}）`);
     } finally {
@@ -128,8 +143,8 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
   return (
     <form onSubmit={submit} className="pb-6">
       <header className="bg-[#0f3d2e] text-white px-4 pt-5 pb-5">
-        <p className="text-[13px] font-bold text-[#ffd60a]">1試合 = 1ログ = 1レビュー</p>
-        <h1 className="text-[28px] font-black leading-tight mt-0.5">今日の観戦を記録</h1>
+        <p className="text-[13px] font-bold text-[#ffd60a]">{editing ? "保存済みの内容を修正できます" : "1試合 = 1ログ = 1レビュー"}</p>
+        <h1 className="text-[28px] font-black leading-tight mt-0.5">{editing ? "観戦記録を編集" : "今日の観戦を記録"}</h1>
         <p className="text-[13px] text-white/75 mt-1">座席の項目は「座席を探す」に匿名レビューとしても掲載されます。</p>
       </header>
 
@@ -236,8 +251,11 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
 
         {err && <p className="text-red-700 bg-red-50 rounded-xl px-3 py-2 font-bold text-[14px]" role="alert">{err}</p>}
         <button type="submit" disabled={saving} className="disabled:opacity-60 w-full min-h-[56px] rounded-2xl bg-[#ffd60a] text-black text-[18px] font-black shadow-md active:scale-[.99] flex items-center justify-center gap-2">
-          <Icon n="check" sw={3} />{saving ? "保存中…" : "記録してレビューを公開"}
+          <Icon n="check" sw={3} />{saving ? "保存中…" : editing ? "更新する" : "記録してレビューを公開"}
         </button>
+        {editing && (
+          <button type="button" onClick={onCancel} disabled={saving} className="disabled:opacity-60 w-full min-h-[48px] rounded-2xl bg-white border-2 border-slate-200 text-slate-700 font-black">キャンセル（変更を破棄）</button>
+        )}
       </div>
     </form>
   );

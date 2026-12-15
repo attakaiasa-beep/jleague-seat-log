@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Store } from "./store";
-import type { Account, AccountNotice, Area, Distance, League, MatchResult, Review, Roof, SeatGroup, Stadium, Tier, WatchLog, Weather } from "./types";
+import type { Account, AccountNotice, Area, Distance, League, MatchResult, NewVenue, NewWatchLog, Review, Roof, SeatGroup, Stadium, Tier, WatchLog, Weather } from "./types";
 
 type StadiumRow = {
   id: string; name: string; pref: string; league: League; clubs: string[]; venue_group: string | null;
@@ -34,6 +34,15 @@ const toLog = (r: LogRow): WatchLog => ({
 const toReview = (r: ReviewRow): Review => ({
   id: r.id, logId: r.watch_log_id, stadiumId: r.stadium_id, date: r.match_date, by: r.author_name, ...toSeat(r),
 });
+
+// create_watch_log と update_watch_log に共通の引数。どちらもログ・レビュー・新会場を1トランザクションで保存する
+const logArgs = (log: NewWatchLog, venue: NewVenue | null) => ({
+  p_match_date: log.date, p_stadium_id: venue ? null : log.stadiumId,
+  p_home_team: log.home, p_away_team: log.away, p_home_score: log.hs, p_away_score: log.as, p_result: log.result,
+  p_area: log.area, p_tier: log.tier, p_seat_category: log.seatCategory, p_weather: log.weather, p_view_rating: log.view, p_roof: log.roof, p_distance: log.distance, p_memo: log.memo,
+  p_venue_name: venue?.name ?? null, p_venue_pref: venue?.pref ?? null,
+});
+type SavedRow = { log_id: string; stadium_id: string };
 
 type Result = { data: unknown; error: { message: string; code?: string } | null };
 async function rows<T>(query: PromiseLike<Result>): Promise<T> {
@@ -89,6 +98,13 @@ export function createSupabaseStore(url: string, key: string): Store {
     if (e.cause !== "42703") throw e;
     return selectLogs(LOG_COLS);
   });
+
+  async function savedLog(log: NewWatchLog, venue: NewVenue | null, saved: SavedRow) {
+    const stadium = venue
+      ? toStadium(await rows<StadiumRow>(db.from("stadiums").select(STADIUM_COLS).eq("id", saved.stadium_id).single()))
+      : null;
+    return { log: { ...log, id: saved.log_id, stadiumId: saved.stadium_id }, stadium };
+  }
 
   async function currentUser() {
     const { data, error } = await db.auth.getSession();
@@ -158,13 +174,9 @@ export function createSupabaseStore(url: string, key: string): Store {
         const { error } = await db.auth.signInAnonymously();
         if (error) throw new Error(`匿名ログインに失敗しました（${error.message}）`);
       }
-      // ログ・レビュー・新会場を1トランザクションで登録する
-      const saved = await rows<{ log_id: string; stadium_id: string }>(
+      const saved = await rows<SavedRow>(
         db.rpc("create_watch_log", {
-          p_match_date: log.date, p_stadium_id: venue ? null : log.stadiumId,
-          p_home_team: log.home, p_away_team: log.away, p_home_score: log.hs, p_away_score: log.as, p_result: log.result,
-          p_area: log.area, p_tier: log.tier, p_seat_category: log.seatCategory, p_weather: log.weather, p_view_rating: log.view, p_roof: log.roof, p_distance: log.distance, p_memo: log.memo,
-          p_venue_name: venue?.name ?? null, p_venue_pref: venue?.pref ?? null,
+          ...logArgs(log, venue),
           ...(log.impressions && { p_impressions: log.impressions }), // 空なら送らない。列を追加する前の DB でも保存できる
         }).single(),
       ).catch((e: Error) => {
@@ -172,10 +184,16 @@ export function createSupabaseStore(url: string, key: string): Store {
         throw log.impressions && e.cause === "PGRST202" ? new Error("観戦メモは準備中です。観戦メモを空にすると保存できます") : e;
       });
       storage.set(LAST_POST_KEY, String(Date.now()));
-      const stadium = venue
-        ? toStadium(await rows<StadiumRow>(db.from("stadiums").select(STADIUM_COLS).eq("id", saved.stadium_id).single()))
-        : null;
-      return { log: { ...log, id: saved.log_id, stadiumId: saved.stadium_id }, stadium };
+      return savedLog(log, venue, saved);
+    },
+
+    async updateLog(id, log, venue) {
+      const saved = await rows<SavedRow>(
+        db.rpc("update_watch_log", { p_log_id: id, ...logArgs(log, venue), p_impressions: log.impressions }).single(),
+      ).catch((e: Error) => {
+        throw e.cause === "PGRST202" ? new Error("編集機能は準備中です") : e;
+      });
+      return savedLog(log, venue, saved);
     },
 
     async deleteLog(id) {

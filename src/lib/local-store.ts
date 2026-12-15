@@ -2,7 +2,7 @@ import { SEED_LOGS, SEED_REVIEWS, SEED_VENUES } from "./demo-data";
 import { BASE_STADIUMS } from "./master-data";
 import { STADIUM_SEATS, seatNamesOf } from "./seat-categories";
 import type { Store } from "./store";
-import type { Stadium, WatchLog } from "./types";
+import type { NewVenue, Stadium, WatchLog } from "./types";
 
 const STADIUMS: Stadium[] = BASE_STADIUMS.map((s) => ({ ...s, seats: STADIUM_SEATS[s.id] }));
 
@@ -57,6 +57,16 @@ function write(v: Data) {
   } catch {}
 }
 
+/** 新しい会場を一覧に加える。同じ名前の会場があればそれを使う */
+function resolveVenue(venue: NewVenue | null): { stadium: Stadium | null; venues: Stadium[] } {
+  const { venues } = read();
+  if (!venue) return { stadium: null, venues };
+  const known = [...STADIUMS, ...venues].find((s) => s.name === venue.name);
+  if (known) return { stadium: known, venues };
+  const stadium: Stadium = { id: "v-" + Date.now(), ...venue, clubs: [], league: "その他", custom: true };
+  return { stadium, venues: [...venues, stadium] };
+}
+
 export const localStore: Store = {
   demo: true,
   async load() {
@@ -70,17 +80,15 @@ export const localStore: Store = {
     return [...SEED_REVIEWS, ...mine].filter((r) => r.stadiumId === stadiumId);
   },
   async createLog(input, venue) {
-    const data = read();
-    let stadium: Stadium | null = null;
-    if (venue) {
-      stadium = [...STADIUMS, ...data.venues].find((s) => s.name === venue.name) ?? null;
-      if (!stadium) {
-        stadium = { id: "v-" + Date.now(), ...venue, clubs: [], league: "その他", custom: true };
-        data.venues = [...data.venues, stadium];
-      }
-    }
+    const { stadium, venues } = resolveVenue(venue);
     const log: WatchLog = { ...input, stadiumId: stadium?.id ?? input.stadiumId, id: "m" + Date.now() };
-    write({ ...data, logs: [...data.logs, log] });
+    write({ venues, logs: [...read().logs, log] });
+    return { log, stadium };
+  },
+  async updateLog(id, input, venue) {
+    const { stadium, venues } = resolveVenue(venue);
+    const log: WatchLog = { ...input, stadiumId: stadium?.id ?? input.stadiumId, id };
+    write({ venues, logs: read().logs.map((l) => (l.id === id ? log : l)) });
     return { log, stadium };
   },
   async deleteLog(id) {

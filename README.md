@@ -27,6 +27,16 @@ npm run dev   # http://localhost:3000
 
 **匿名ユーザーを Authentication → Users や SQL でまとめて削除しないこと。** 連携していない人の記録とレビューも一緒に消える。
 
+## 管理者ダッシュボード（`/admin`）
+
+累計ユーザー・投稿数、直近30日の推移、人気スタジアム、最新の投稿を見られる。`ADMIN_EMAIL` の Google アカウントと連携した人だけが開け、ほかの人はトップへ戻される。
+
+1. `supabase/schema.sql` を実行する（集計用の関数 `admin_dashboard` を作る）
+2. サーバーの環境変数に `ADMIN_EMAIL` と `SUPABASE_SERVICE_ROLE_KEY` を入れて再デプロイする（`NEXT_PUBLIC_` は付けない）
+3. アプリのマイページで、`ADMIN_EMAIL` の Google アカウントと連携してから `/admin` を開く
+
+権限の確認は `src/app/api/admin/route.ts` で行う。観戦メモとメールアドレスは集計に含めない。
+
 ## データの扱い
 
 | テーブル | 内容 | 読める人 |
@@ -38,6 +48,7 @@ npm run dev   # http://localhost:3000
 - 最初の記録時に匿名ユーザーを発行する。マイページで Google と連携（`linkIdentity`）すると、ユーザー id はそのままで、別の端末からも同じ記録に戻れる。**連携しないままブラウザのデータを消すと戻れない。**
 - 連携先の Google アカウントに既に記録がある場合は、確認のうえ `issue_transfer` → Google ログイン → `claim_transfer` で、この端末の記録をそのアカウントへまとめる。
 - 勝敗は任意。応援チームが出ない試合などは `watch_logs.result` が null になり、観戦数と制覇数には数えるが、勝率の分母には入れない。
+- 記録は本人だけが `update_watch_log` で修正できる。座席レビューも同時に書き換わる。
 - 応援クラブの設定はブラウザに保存する。
 - 席種・詳細エリアと天気は `seat_reviews` の `seat_category`（自由入力あり）と `weather` に入る。
 - 席種を覚えていない記録は、全会場共通の大まかな区分（`seat-categories.ts` の `ROUGH_SEATS`）で保存できる。区分名を `seat_category` に入れ、`area` は「エリア不明」、`tier` は「1階」も取りうる。エリア不明のレビューは俯瞰図のエリア別平均に入れない。

@@ -31,13 +31,13 @@ export function WatchLogApp() {
   const [stadiums, setStadiums] = useState<StadiumMap | null>(null);
   const [logs, setLogs] = useState<WatchLog[]>([]);
   const [myTeam, setMyTeamState] = useState(DEFAULT_TEAM);
-  const [pickedStadium, setStadiumId] = useState<string | null>(null);
-  const stadiumId = pickedStadium ?? DEFAULT_STADIUM;
+  const [stadiumId, setStadiumId] = useState(DEFAULT_STADIUM);
+  const [editing, setEditing] = useState<WatchLog | null>(null);
   const [reviews, setReviews] = useState<{ stadiumId: string; list: Review[]; error: string | null } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [notice, setNotice] = useState<AccountNotice | null>(null);
-  const [toast, setToast] = useState<WatchLog | null>(null);
+  const [toast, setToast] = useState<{ log: WatchLog; edited: boolean } | null>(null);
 
   useEffect(() => {
     store.load().then(
@@ -63,7 +63,7 @@ export function WatchLogApp() {
     return () => { stale = true; };
   }, [stadiumId, logs]);
 
-  useEffect(() => { window.scrollTo(0, 0); }, [tab]);
+  useEffect(() => { window.scrollTo(0, 0); }, [tab, editing]);
 
   const myLogIds = useMemo(() => new Set(logs.map((l) => l.id)), [logs]);
 
@@ -71,15 +71,29 @@ export function WatchLogApp() {
     setMyTeamState(id);
     try { localStorage.setItem(TEAM_KEY, id); } catch {}
   };
+  // タブを移ると、編集中の内容は破棄する
+  const openTab = (k: typeof tab) => {
+    setEditing(null);
+    setTab(k);
+  };
+  const edit = (log: WatchLog) => {
+    setToast(null);
+    setEditing(log);
+    setTab("record");
+  };
   const submit = async (input: NewWatchLog, venue: NewVenue | null) => {
-    const { log, stadium } = await store.createLog(input, venue);
+    const { log, stadium } = editing ? await store.updateLog(editing.id, input, venue) : await store.createLog(input, venue);
     if (stadium) setStadiums((p) => ({ ...p, [stadium.id]: stadium }));
+    if (editing) {
+      setLogs((p) => p.map((l) => (l.id === log.id ? log : l)));
+      setToast({ log, edited: true });
+      return openTab("my");
+    }
     setLogs((p) => [...p, log]);
     setAccount((p) => (p?.kind === "none" ? { kind: "anonymous" } : p)); // 最初の記録で匿名ユーザーができる
     setStadiumId(log.stadiumId);
-    setToast(log);
+    setToast({ log, edited: false });
     window.scrollTo(0, 0);
-    return log.stadiumId;
   };
   const del = async (id: string) => {
     await store.deleteLog(id);
@@ -110,8 +124,8 @@ export function WatchLogApp() {
   return (
     <div className="max-w-md mx-auto min-h-screen bg-[#eef1ee] relative pb-[84px] shadow-2xl">
       {tab === 'seats' && <SeatsTab reviews={current && current.list} error={current && current.error} myLogIds={myLogIds} stadiums={stadiums} demo={store.demo} stadiumId={stadiumId} setStadiumId={setStadiumId} />}
-      {tab === 'record' && <RecordTab stadiums={stadiums} myTeam={myTeam} onSubmit={submit} defaultStadium={pickedStadium ?? T[myTeam].home} />}
-      {tab === 'my' && <MyTab account={account} notice={notice} onConnect={store.connectGoogle} onSignOut={signOut} stadiums={stadiums} demo={store.demo} logs={logs} myTeam={myTeam} setMyTeam={setMyTeam} onDelete={del} />}
+      {tab === 'record' && <RecordTab key={editing?.id ?? "new"} stadiums={stadiums} myTeam={myTeam} editing={editing} onCancel={() => openTab("my")} onSubmit={submit} />}
+      {tab === 'my' && <MyTab account={account} notice={notice} onConnect={store.connectGoogle} onSignOut={signOut} stadiums={stadiums} demo={store.demo} logs={logs} myTeam={myTeam} setMyTeam={setMyTeam} onEdit={edit} onDelete={del} />}
 
       {toast && (
         <div className="fixed left-0 right-0 bottom-[84px] z-40 px-4 max-w-md mx-auto" role="status">
@@ -119,15 +133,15 @@ export function WatchLogApp() {
             <div className="flex items-start gap-3">
               <span className="w-9 h-9 rounded-full bg-[#ffd60a] text-black grid place-items-center shrink-0"><Icon n="check" sw={3} /></span>
               <div className="flex-1">
-                <p className="font-black">記録しました</p>
-                <p className="text-[13px] text-white/70">マイページの戦績と、{stadiums[toast.stadiumId].name}の座席レビューに反映済みです。</p>
+                <p className="font-black">{toast.edited ? "記録を更新しました" : "記録しました"}</p>
+                <p className="text-[13px] text-white/70">マイページの戦績と、{stadiums[toast.log.stadiumId].name}の座席レビューに反映済みです。</p>
               </div>
               <button onClick={() => setToast(null)} className="w-9 h-9 grid place-items-center" aria-label="閉じる"><Icon n="x" s={16} /></button>
             </div>
-            <div className="grid grid-cols-2 gap-2 mt-3">
-              <button onClick={() => { setTab('my'); setToast(null); }} className="min-h-[44px] rounded-xl bg-white/10 font-bold text-[14px]">戦績を見る</button>
-              <button onClick={() => { setTab('seats'); setToast(null); }} className="min-h-[44px] rounded-xl bg-[#ffd60a] text-black font-black text-[14px]">レビューを見る</button>
-            </div>
+            {!toast.edited && <div className="grid grid-cols-2 gap-2 mt-3">
+              <button onClick={() => { openTab('my'); setToast(null); }} className="min-h-[44px] rounded-xl bg-white/10 font-bold text-[14px]">戦績を見る</button>
+              <button onClick={() => { setStadiumId(toast.log.stadiumId); openTab('seats'); setToast(null); }} className="min-h-[44px] rounded-xl bg-[#ffd60a] text-black font-black text-[14px]">レビューを見る</button>
+            </div>}
           </div>
         </div>
       )}
@@ -136,7 +150,7 @@ export function WatchLogApp() {
         {NAV.map(n => {
           const on = tab === n.k;
           return (
-            <button key={n.k} onClick={() => { setTab(n.k); setToast(null); }} aria-current={on ? 'page' : undefined}
+            <button key={n.k} onClick={() => { openTab(n.k); setToast(null); }} aria-current={on ? 'page' : undefined}
               className={`h-[76px] flex flex-col items-center justify-center gap-1 text-[12px] font-bold ${on ? 'text-[#0f3d2e]' : 'text-slate-400'}`}>
               {n.k === 'record'
                 ? <span className={`w-12 h-12 -mt-5 rounded-2xl grid place-items-center shadow-lg ${on ? 'bg-[#0f3d2e] text-[#ffd60a]' : 'bg-[#ffd60a] text-black'}`}><Icon n={n.i} s={22} /></span>

@@ -10,6 +10,8 @@ export interface Store {
   reviews(stadiumId: string): Promise<Review[]>;
   /** venue を渡すと、その会場を登録（同名があれば再利用）してから記録する */
   createLog(log: NewWatchLog, venue: NewVenue | null): Promise<{ log: WatchLog; stadium: Stadium | null }>;
+  /** 自分の記録を上書きする */
+  updateLog(id: string, log: NewWatchLog, venue: NewVenue | null): Promise<{ log: WatchLog; stadium: Stadium | null }>;
   deleteLog(id: string): Promise<void>;
   /** Google の画面へ移動する。merge は匿名の記録を、既に使われている Google アカウントへまとめるとき */
   connectGoogle(merge: boolean): Promise<void>;

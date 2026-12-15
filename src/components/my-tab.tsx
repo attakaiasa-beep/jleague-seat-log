@@ -17,6 +17,7 @@ type Props = {
   stadiums: StadiumMap;
   myTeam: string;
   setMyTeam: (id: string) => void;
+  onEdit: (log: WatchLog) => void;
   onDelete: (id: string) => Promise<void>;
   demo: boolean;
   account: Account | null;
@@ -25,7 +26,7 @@ type Props = {
   onSignOut: () => Promise<void>;
 };
 
-export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, account, notice, onConnect, onSignOut }: Props) {
+export function MyTab({ logs, stadiums, myTeam, setMyTeam, onEdit, onDelete, demo, account, notice, onConnect, onSignOut }: Props) {
   const [share, setShare] = useState<WatchLog | null>(null);
   const [conqLg, setConqLg] = useState<League>(() => stadiums[T[myTeam].home]?.league ?? "J1");
   const [err, setErr] = useState("");
@@ -140,9 +141,10 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, accou
                   </div>
                 )}
                 <div className="flex gap-2 mt-3">
-                  <button onClick={() => setShare(l)} className="flex-1 min-h-[44px] rounded-xl bg-[#14181f] text-white text-[14px] font-bold flex items-center justify-center gap-1.5">
-                    <span className="num font-extrabold text-[16px]">𝕏</span>でシェア用カードを表示
+                  <button onClick={() => setShare(l)} aria-label="シェア用カードを表示" className="flex-1 min-h-[44px] rounded-xl bg-[#14181f] text-white text-[14px] font-bold flex items-center justify-center gap-1.5">
+                    <span className="num font-extrabold text-[16px]">𝕏</span>シェア
                   </button>
+                  <button onClick={() => onEdit(l)} className="min-h-[44px] px-3 rounded-xl bg-slate-100 text-slate-800 text-[13px] font-bold flex items-center gap-1" aria-label={`${fmtDate(l.date)}のログを編集`}><Icon n="pen" s={14} />編集</button>
                   <button onClick={() => del(l.id)} className="min-h-[44px] px-3 rounded-xl bg-slate-100 text-slate-500 text-[13px] font-bold" aria-label="このログを削除">削除</button>
                 </div>
               </div>

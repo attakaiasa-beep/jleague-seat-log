@@ -80,9 +80,15 @@ grant insert (name, pref, is_custom) on public.stadiums to authenticated;
 grant select, delete on public.watch_logs to authenticated;
 grant insert (match_date, stadium_id, home_team, away_team, home_score, away_score, result, impressions)
   on public.watch_logs to authenticated;
+-- 持ち主（user_id）と投稿日時は変えさせない
+grant update (match_date, stadium_id, home_team, away_team, home_score, away_score, result, impressions)
+  on public.watch_logs to authenticated;
 
 grant select on public.seat_reviews to anon, authenticated;
 grant insert (watch_log_id, stadium_id, match_date, area, tier, seat_category, weather, view_rating, roof, distance, memo)
+  on public.seat_reviews to authenticated;
+-- どの記録のレビューか（watch_log_id）は変えさせない
+grant update (stadium_id, match_date, area, tier, seat_category, weather, view_rating, roof, distance, memo)
   on public.seat_reviews to authenticated;
 
 -- ---------- 行レベルセキュリティ ----------
@@ -108,6 +114,10 @@ drop policy if exists "watch_logs: 本人のみ追加" on public.watch_logs;
 create policy "watch_logs: 本人のみ追加" on public.watch_logs
   for insert to authenticated with check (user_id = (select auth.uid()));
 
+drop policy if exists "watch_logs: 本人のみ更新" on public.watch_logs;
+create policy "watch_logs: 本人のみ更新" on public.watch_logs
+  for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
 drop policy if exists "watch_logs: 本人のみ削除" on public.watch_logs;
 create policy "watch_logs: 本人のみ削除" on public.watch_logs
   for delete to authenticated using (user_id = (select auth.uid()));
@@ -119,6 +129,20 @@ create policy "seat_reviews: 誰でも閲覧" on public.seat_reviews
 drop policy if exists "seat_reviews: 自分の観戦ログにだけ追加" on public.seat_reviews;
 create policy "seat_reviews: 自分の観戦ログにだけ追加" on public.seat_reviews
   for insert to authenticated
+  with check (exists (
+    select 1 from public.watch_logs w
+    where w.id = watch_log_id
+      and w.user_id = (select auth.uid())
+      and w.stadium_id = seat_reviews.stadium_id
+      and w.match_date = seat_reviews.match_date
+  ));
+
+drop policy if exists "seat_reviews: 自分の観戦ログの分だけ更新" on public.seat_reviews;
+create policy "seat_reviews: 自分の観戦ログの分だけ更新" on public.seat_reviews
+  for update to authenticated
+  using (exists (
+    select 1 from public.watch_logs w where w.id = watch_log_id and w.user_id = (select auth.uid())
+  ))
   with check (exists (
     select 1 from public.watch_logs w
     where w.id = watch_log_id
@@ -170,6 +194,55 @@ $$;
 revoke execute on function public.create_watch_log from public, anon;
 grant execute on function public.create_watch_log to authenticated;
 
+-- ---------- 記録の更新（本人の記録だけ。会場・ログ・レビューを1トランザクションで） ----------
+
+create or replace function public.update_watch_log(
+  p_log_id uuid, p_match_date date, p_stadium_id text,
+  p_home_team text, p_away_team text, p_home_score smallint, p_away_score smallint, p_result text,
+  p_area text, p_tier text, p_seat_category text, p_weather text, p_view_rating smallint, p_roof text, p_distance text, p_memo text,
+  p_venue_name text default null, p_venue_pref text default null,
+  p_impressions text default null
+)
+returns table (log_id uuid, stadium_id text)
+language plpgsql
+security invoker -- 上の権限と RLS がそのまま効く
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_stadium_id text := p_stadium_id;
+begin
+  if p_venue_name is not null then
+    insert into public.stadiums (name, pref, is_custom)
+    values (p_venue_name, coalesce(p_venue_pref, ''), true)
+    on conflict do nothing; -- 同名の会場があればそれを使う
+    select s.id into strict v_stadium_id from public.stadiums s where s.name = p_venue_name;
+  end if;
+
+  -- 他人の記録は RLS で見えないので、0件になる
+  update public.watch_logs w set
+    match_date = p_match_date, stadium_id = v_stadium_id, home_team = p_home_team, away_team = p_away_team,
+    home_score = p_home_score, away_score = p_away_score, result = p_result, impressions = coalesce(p_impressions, '')
+  where w.id = p_log_id;
+  if not found then
+    raise exception using errcode = 'PT404', message = '更新する記録が見つかりません';
+  end if;
+
+  update public.seat_reviews r set
+    stadium_id = v_stadium_id, match_date = p_match_date, area = p_area, tier = p_tier, seat_category = p_seat_category,
+    weather = p_weather, view_rating = p_view_rating, roof = p_roof, distance = p_distance, memo = coalesce(p_memo, '')
+  where r.watch_log_id = p_log_id;
+  if not found then
+    raise exception using errcode = 'PT404', message = '更新する座席レビューが見つかりません';
+  end if;
+
+  return query select p_log_id, v_stadium_id;
+end;
+$$;
+
+revoke execute on function public.update_watch_log from public, anon;
+grant execute on function public.update_watch_log to authenticated;
+
 -- ---------- 投稿の制限（連続投稿・不正値） ----------
 -- テーブルのトリガーで行うので、RPC を通さず直接 insert しても効く。
 -- auth.uid() がない実行（SQL Editor での運営作業）は対象外。
@@ -212,13 +285,14 @@ begin
       where not s.is_custom and c in (new.home_team, new.away_team)) <> 2 then
     raise exception using errcode = 'PT400', message = '対戦クラブが正しくありません';
   end if;
-  perform public.touch_post_limit('watch_logs');
+  if tg_op = 'INSERT' then perform public.touch_post_limit('watch_logs'); end if; -- 修正は件数が増えないので制限しない
   return new;
 end;
 $$;
 revoke execute on function public.guard_watch_log from public, anon, authenticated;
 drop trigger if exists guard_watch_log on public.watch_logs;
-create trigger guard_watch_log before insert on public.watch_logs
+-- claim_transfer の user_id の付け替えでは動かさない
+create trigger guard_watch_log before insert or update of match_date, home_team, away_team on public.watch_logs
   for each row execute function public.guard_watch_log();
 
 create or replace function public.guard_stadium() returns trigger
@@ -252,7 +326,7 @@ end;
 $$;
 revoke execute on function public.guard_seat_review from public, anon, authenticated;
 drop trigger if exists guard_seat_review on public.seat_reviews;
-create trigger guard_seat_review before insert on public.seat_reviews
+create trigger guard_seat_review before insert or update of seat_category on public.seat_reviews
   for each row execute function public.guard_seat_review();
 
 -- ---------- 匿名の記録を、既にある Google アカウントへまとめる ----------
@@ -311,6 +385,49 @@ end;
 $$;
 revoke execute on function public.claim_transfer from public, anon;
 grant execute on function public.claim_transfer to authenticated;
+
+-- ---------- 管理者ダッシュボード（/admin）の集計 ----------
+-- サーバーが service_role で呼ぶ。利用者からは実行できない。日付は日本時間。
+-- 観戦メモとメールアドレスは返さない（本人にしか見せない約束のため）。
+
+create or replace function public.admin_dashboard() returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+with u as (
+  select (x.created_at at time zone 'Asia/Tokyo')::date as day, x.id, coalesce(x.is_anonymous, false) as anon,
+    exists (select 1 from auth.identities i where i.user_id = x.id and i.provider = 'google') as google
+  from auth.users x
+), p as (
+  select (w.created_at at time zone 'Asia/Tokyo')::date as day, w.* from public.watch_logs w
+), d as (
+  select (now() at time zone 'Asia/Tokyo')::date - n as day from generate_series(0, 29) n
+)
+select jsonb_build_object(
+  'users', (select jsonb_build_object('total', count(*), 'google', count(*) filter (where google), 'anonymous', count(*) filter (where anon and not google)) from u),
+  'posts', (select count(*) from p),
+  'days', (select jsonb_agg(jsonb_build_object(
+      'day', d.day,
+      'newUsers', (select count(*) from u where u.day = d.day),
+      'totalUsers', (select count(*) from u where u.day <= d.day),
+      'posts', (select count(*) from p where p.day = d.day),
+      'activeUsers', (select count(distinct p.user_id) from p where p.day = d.day)
+    ) order by d.day) from d),
+  'stadiums', (select coalesce(jsonb_agg(t order by t.posts desc, t.name), '[]') from (
+      select coalesce(s.venue_group, s.name) as name, count(*) as posts
+      from p join public.stadiums s on s.id = p.stadium_id group by 1 order by 2 desc, 1 limit 10
+    ) t),
+  'latest', (select coalesce(jsonb_agg(t order by t."createdAt" desc), '[]') from (
+      select p.id, p.created_at as "createdAt", p.match_date as date, coalesce(s.venue_group, s.name) as stadium,
+        p.home_team as home, p.away_team as away, p.home_score as hs, p.away_score as "as",
+        r.seat_category as seat, r.view_rating as view, u.google
+      from p join public.stadiums s on s.id = p.stadium_id
+        left join public.seat_reviews r on r.watch_log_id = p.id left join u on u.id = p.user_id
+      order by p.created_at desc limit 20
+    ) t)
+);
+$$;
+revoke execute on function public.admin_dashboard from public, anon, authenticated;
+grant execute on function public.admin_dashboard to service_role;
 
 -- ---------- 会場マスター（ここから下は npm run db:sql で自動生成。直接編集しない） ----------
 
