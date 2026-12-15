@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useState } from "react";
 import { LEAGUES, LEAGUE_TABS, NEUTRAL, R, T, TEAMS, groupVenues, stadiumsOf, venueName } from "@/lib/master-data";
 import { calcStats, fmtDate, shareText } from "@/lib/stats";
@@ -152,6 +153,10 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, accou
         })}
         {demo && <p className="text-[12px] text-slate-400 text-center">初期表示のログは試作用のサンプルです</p>}
       </section>
+
+      <footer className="px-4 pt-4 text-center">
+        <Link href="/privacy" className="inline-flex items-center min-h-[44px] px-3 text-[13px] text-slate-500 underline">プライバシーポリシー</Link>
+      </footer>
 
       <Sheet open={!!share} onClose={closeShare} title="シェア用カード" dark>
         {share && <>
