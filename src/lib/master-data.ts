@@ -79,6 +79,7 @@ toyota|豊田スタジアム|愛知・豊田市
 sanga|サンガスタジアム by KYOCERA|京都・亀岡市
 suita|パナソニック スタジアム 吹田|大阪・吹田市
 yodoko|YANMAR HANASAKA STADIUM|大阪・大阪市
+nagai|ヤンマースタジアム長居|大阪・大阪市
 noevir|ノエビアスタジアム神戸|兵庫・神戸市
 okayama|JFE晴れの国スタジアム|岡山・岡山市
 pwing|エディオンピースウイング広島|広島・広島市
@@ -138,6 +139,11 @@ export const T: Record<string, Team> = Object.fromEntries(TEAMS.map((t) => [t.id
 export const DEFAULT_TEAM = "yokohama";
 export const DEFAULT_STADIUM = "nissan";
 
+// TEAM_ROWS のホームスタジアムとは別に、ホームゲームを開催する会場。会場id → クラブid
+const SUB_HOME: Record<string, string[]> = {
+  nagai: ["cerezo"],
+};
+
 // 駅情報は一部会場のみ
 const ACCESS: Record<string, { station: string; shinkansen: string }> = {
   nissan: { station: '新横浜駅・小机駅', shinkansen: '新横浜駅' },
@@ -149,7 +155,7 @@ const ACCESS: Record<string, { station: string; shinkansen: string }> = {
 // Supabase 未接続時に使う会場マスター。supabase/schema.sql の投入データと同じ内容。
 export const BASE_STADIUMS: Stadium[] = STADIUM_ROWS.trim().split("\n").map((r) => {
   const [id, name, pref, venueGroup] = r.split("|"); // venueGroup は主催クラブ別に分けた会場だけ
-  const clubs = TEAMS.filter((t) => t.home === id);
+  const clubs = TEAMS.filter((t) => t.home === id || SUB_HOME[id]?.includes(t.id));
   const league = LEAGUES.find((l) => clubs.some((c) => c.league === l)) ?? OTHER;
   return { id, name, pref, clubs: clubs.map((c) => c.id), league, venueGroup, custom: false, ...ACCESS[id] };
 });
