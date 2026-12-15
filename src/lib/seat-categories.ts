@@ -8,7 +8,7 @@ import type { Area, SeatGroup, SeatRating, Stadium, Tier } from "./types";
 // コーナーや両スタンド共通など、1つのエリアに決まらない席種は null にする。
 // 席種名は1会場の中で重複させないこと（絞り込みのキーに使う）。
 
-/** 固有の席種を定義していない会場（J2・J3・ユーザー登録会場など）で使う */
+/** 固有の席種を定義していない会場（ユーザー登録会場など）で使う */
 export const STANDARD_SEATS: SeatGroup[] = [
   { label: "メイン", area: "メイン", seats: ["メイン1階", "メイン2階"] },
   { label: "バック", area: "バック", seats: ["バック1階", "バック2階"] },
@@ -44,6 +44,8 @@ const main = (...seats: string[]): SeatGroup => ({ label: "メイン", area: "�
 const back = (...seats: string[]): SeatGroup => ({ label: "バック", area: "バック", seats });
 const home = (...seats: string[]): SeatGroup => ({ label: "ホームゴール裏", area: "ホームゴール裏", seats });
 const away = (...seats: string[]): SeatGroup => ({ label: "ビジター", area: "ビジターゴール裏", seats });
+/** ビジター席がゴール裏ではなく、メインやバックにある会場で使う */
+const visitorAt = (area: Area, ...seats: string[]): SeatGroup => ({ label: "ビジター", area, seats });
 const other = (label: string, ...seats: string[]): SeatGroup => ({ label, area: null, seats });
 
 export const STADIUM_SEATS: Record<string, SeatGroup[]> = {
@@ -397,6 +399,151 @@ export const STADIUM_SEATS: Record<string, SeatGroup[]> = {
     home("ホームゴール裏A席"),
     away("ビジターゴール裏A席"),
     other("その他のエリア", "桝席", "車いす席"),
+  ],
+
+  // ---------- J3 ----------
+  // https://fufc.jp/game-info/ticket/
+  fukushima: [
+    main("メインスタンドS指定席", "メインスタンドA席"),
+    back("ピッチサイドシート"),
+    visitorAt("メイン", "ビジター指定席"),
+    away("ビジター自由席"),
+  ],
+  // https://www.tochigisc.jp/ticket/price.html
+  kanseki: [
+    main("メインSS指定席", "パノラマシート", "メインS指定席", "メインS自由席", "テーブル席", "パーティーシート"),
+    back("バック自由席"),
+    home("ホームゴール裏自由席"),
+    away("ビジターゴール裏自由席"),
+    other("その他のエリア", "プレミアムビューボックス", "車椅子席"),
+  ],
+  // https://thespa.co.jp/ticket/
+  shoda: [
+    main("指定席", "メイン自由席", "車いすエリア"),
+    back("バック自由席", "ピッチサイドシート"),
+    home("ホーム自由席"),
+    away("ビジター自由席"),
+  ],
+  // https://www.scsagamihara.com/ticket/
+  sagamihara: [
+    main("SS指定席", "S指定席", "A自由席", "車椅子・ユニバーサルエリア"),
+    back("B自由席"),
+    home("ホームゴール裏芝生席"),
+    away("ビジターゴール裏芝生席"),
+  ],
+  // https://www.yamaga-fc.com/ticket （ホーム自由席は両ゴール裏とバックスタンドにまたがる）
+  alwin: [
+    main("SS席", "S席", "B席"),
+    back("A席", "エキサイティングピッチシート", "ちょっとピッチシート"),
+    away("アウェイ自由席"),
+    other("ゴール裏・バック共通", "ホーム自由席"),
+  ],
+  // https://parceiro.co.jp/ticket/
+  nagano: [
+    main("メインSS指定席", "メインSホーム指定席", "メインS指定席"),
+    back("バックS自由席"),
+    home("ホーム自由席"),
+    away("ビジター自由席"),
+    other("その他のエリア", "テラスデッキ", "車イス席"),
+  ],
+  // https://www.zweigen-kanazawa.jp/ticket/seat/
+  kanazawa: [
+    main("プレミアムラウンジ席", "フィールドシート", "メインSS指定席", "メインS指定席", "メインA指定席", "ビジターベンチサイド", "キッズテラス付メイン上段自由席", "ラウンジ付メイン上段自由席", "ロイヤルVIP席"),
+    back(
+      "バックSS指定席", "バックS指定席（ホーム）", "バックS指定席（ミックス）", "バックA指定席（ホーム）", "バックA指定席（ミックス）", "バック上段自由席",
+      "カウンター席", "テーブルシート", "ソファシート", "畳シート", "ファミリーシート", "バック車いす・ベビーカー席",
+    ),
+    home("ホームゴール裏立ち見自由席", "ホームゴール裏車いす・ベビーカー席"),
+    away("ビジターゴール裏立ち見自由席"),
+    other("バック・ホームゴール裏共通", "シングルテーブル席"),
+  ],
+  // https://www.fc-gifu.com/news_information/170312.html
+  nagaragawa: [
+    main("スーパーシート", "メイン自由席", "メイン自由車椅子席"),
+    home("ホームゴール裏自由席"),
+    away("ビジターゴール裏自由席"),
+    other("バック・ホーム側共通", "バック・ホーム自由席", "バック自由車椅子席"),
+  ],
+  // https://reilac-shiga.co.jp/ticket （席割図は準備中のため、サポーター席とビジター席の場所は未確認）
+  hikone: [
+    main("メインS席", "メインA席"),
+    other("サポーター席", "レイラックサポーター席", "ビジター席"),
+  ],
+  // https://www.fc-osaka.com/ticket
+  hanazono: [
+    main("カテゴリー1", "カテゴリー2 ホーム", "カテゴリー2 ミックス", "カテゴリー3 ホーム", "カテゴリー3 ミックス", "車いす席（カテゴリー2）"),
+    home("車いす席（ホームゴール裏）"),
+    away("アウェイゴール裏", "車いす席（アウェイゴール裏）"),
+    other("バック・ホームゴール裏共通", "カテゴリー4"),
+  ],
+  // https://naraclub.jp/ticket/2026ticket
+  nara: [
+    main("SS自由席", "S自由席", "A自由席", "B自由席（ホーム）", "B自由席（ミックス）", "バリアフリー席"),
+    back("ホーム芝生自由席", "ファミマシート（芝かぶり）"),
+    away("ビジター芝生自由席"),
+  ],
+  // クラブ公式サイトの席種・価格案内と、Jリーグチケットの2026/27シーズン販売ページによる
+  // https://www.gainare.co.jp/ticket/axis/
+  axis: [
+    main("ロイヤルA自由席", "メインスタンド自由席"),
+    back("バックスタンド自由席"),
+    home("ゴール裏自由席（ホーム）"),
+    away("ゴール裏自由席（アウェイ）"),
+    other("その他のエリア", "エキサイティングシート"),
+  ],
+  // https://www.renofa.com/ticket_information2026-27/
+  ishin: [
+    main("VIP指定席", "SS指定席", "S指定席", "Sミックス指定席", "A指定席", "B指定席", "Bミックス指定席", "車いす指定席"),
+    back("バック自由席", "ピッチサイドシート"),
+    home("ホームゴール裏自由席"),
+    away("ビジターゴール裏自由席"),
+    other("その他のエリア", "ゆったり観戦シート", "テーブル付ペアシート指定席"),
+  ],
+  // https://www.kamatamare.jp/ticket/ （ゴール裏の販売はなく、アウェイ席はバックスタンドにある）
+  pikara: [
+    main("プリメーラ指定席", "A席（上層）", "A席（下層）", "車椅子席"),
+    back("B席（ホームサポーター席）"),
+    visitorAt("バック", "アウェイ席"),
+  ],
+  // https://ehimefc.com/ticket/ticketinfo.html
+  ningineer: [
+    main("P指定席", "S自由席", "A自由席"),
+    back("B自由席"),
+    home("ホーム自由席"),
+    away("ビジター自由席"),
+    other("その他のエリア", "ピッチサイドシート", "車いす自由席"),
+  ],
+  // https://kochi-usc.jp/ticket/ （ホーム自由席はホームゴール裏とバックスタンドにまたがる）
+  haruno: [
+    main("メイン指定席", "メイン自由席（ホーム）", "メイン自由席（ミックス）"),
+    away("アウェイ自由席"),
+    other("バック・ホームゴール裏共通", "ホーム自由席"),
+  ],
+  // https://www.giravanz.jp/ticket/ （Bホーム自由席はバックスタンドと両サイドスタンドにまたがる）
+  mikuni: [
+    main("ビジネスシート", "G指定席", "SS指定席", "S自由席", "A自由席", "テーブルシート", "車いす席"),
+    away("Bビジター自由席", "Bビジター自由席車いすエリア"),
+    other("バック・サイドスタンド共通", "Bホーム自由席", "Bホーム自由席車いすエリア"),
+  ],
+  // https://roasso-k.com/ticket
+  egao: [
+    main("火の国プレミアシート", "SSミックス指定席", "Sホーム指定席", "Sミックス指定席", "SAホーム自由席", "SAミックス自由席", "パートナー企業シート"),
+    back("Aホーム自由席", "Cホーム自由席", "Cミックス自由席"),
+    home("ホームゴール裏自由席"),
+    away("ビジターゴール裏自由席"),
+  ],
+  // https://kufc.co.jp/26-27ti/ （ホーム・ビジターの応援席はバックスタンドにある）
+  shiranami: [
+    main("メインSS指定席", "メインS指定席（北側）", "メインS指定席（南側ミックス）", "メインサイド自由席（北側）", "メインサイド自由席（南側ミックス）", "メイン車椅子席（ミックス）"),
+    back("ホーム指定席", "ホーム自由席（立見推奨）"),
+    visitorAt("バック", "ビジター自由席"),
+    other("その他のエリア", "エキサイティングシート", "ゴール裏車椅子席（南側ミックス）"),
+  ],
+  // https://fcryukyu.com/news/64912/ （ビジター席はバックスタンドの端にある）
+  okinawa: [
+    main("メインSS指定席", "メインS指定席", "メイン自由席"),
+    back("バック自由席", "ピッチサイドシート"),
+    visitorAt("バック", "ビジター"),
   ],
 
   // 国立競技場は主催クラブごとに席種が変わるため、層だけを定義する
