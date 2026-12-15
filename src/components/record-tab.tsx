@@ -131,7 +131,7 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
               <div key={x[0]}>
                 <span className="text-[12px] text-slate-500 font-bold">{x[2]}</span>
                 <div className="h-1.5 rounded-full mb-1 flex overflow-hidden"><span className="flex-1" style={{ background: T[f[x[0]]].c1 }} /><span className="flex-1" style={{ background: T[f[x[0]]].c2 }} /></div>
-                <select value={f[x[0]]} onChange={e => { const v = e.target.value; setMatch(p => ({ [x[0]]: v, ...(x[0] === "home" && p.stadiumId !== NEW_VENUE ? { stadiumId: T[v].home } : {}) })); }} className={sel + ' text-[15px]'} aria-label={`${x[2]}クラブ`}>
+                <select value={f[x[0]]} onChange={e => { const v = e.target.value; setMatch(p => ({ [x[0]]: v, ...(x[0] === "home" && p.stadiumId !== NEW_VENUE && !stadiums[p.stadiumId]?.clubs.includes(v) ? { stadiumId: T[v].home } : {}) })); }} className={sel + ' text-[15px]'} aria-label={`${x[2]}クラブ`}>
                   {LEAGUES.map(lg => (
                     <optgroup key={lg} label={lg}>
                       {TEAMS.filter(t => t.league === lg).map(t => <option key={t.id} value={t.id}>{t.short}{t.id === myTeam ? '（応援）' : ''}</option>)}

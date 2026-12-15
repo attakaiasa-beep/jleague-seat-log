@@ -1,6 +1,7 @@
 import type { Distance, League, MatchResult, Roof, Stadium, StadiumMap, Team, Weather } from "./types";
 
 // 2026/27シーズン J1〜J3 全60クラブ
+// 昇格・降格は「リーグ」の列を書き換えるだけでよい。会場のリーグと制覇数の分母はここから決まり、席種は会場idに付いている
 // id|リーグ|正式名|略称|色1|色2|ホームスタジアムid   ※色は近似チームカラー
 const TEAM_ROWS = `
 kashima|J1|鹿島アントラーズ|鹿島|#b5001e|#1a2a5c|kashima
@@ -79,7 +80,7 @@ toyota|豊田スタジアム|愛知・豊田市
 sanga|サンガスタジアム by KYOCERA|京都・亀岡市
 suita|パナソニック スタジアム 吹田|大阪・吹田市
 yodoko|YANMAR HANASAKA STADIUM|大阪・大阪市
-nagai|ヤンマースタジアム長居|大阪・大阪市
+nagai|ヤンマースタジアム長居|大阪・大阪市東住吉区
 noevir|ノエビアスタジアム神戸|兵庫・神戸市
 okayama|JFE晴れの国スタジアム|岡山・岡山市
 pwing|エディオンピースウイング広島|広島・広島市
