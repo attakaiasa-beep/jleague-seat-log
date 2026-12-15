@@ -137,7 +137,7 @@ export const TEAMS: Team[] = TEAM_ROWS.trim().split("\n").map((r) => {
   return { id, league: league as League, name, short, c1, c2, home };
 });
 export const T: Record<string, Team> = Object.fromEntries(TEAMS.map((t) => [t.id, t]));
-export const DEFAULT_TEAM = "yokohama";
+export const DEFAULT_TEAM = "kashima";
 export const DEFAULT_STADIUM = "nissan";
 
 // TEAM_ROWS のホームスタジアムとは別に、ホームゲームを開催する会場。会場id → クラブid

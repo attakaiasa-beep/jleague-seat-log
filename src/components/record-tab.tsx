@@ -20,13 +20,14 @@ type Form = Omit<NewWatchLog, "hs" | "as" | "result" | "seatCategory" | "weather
   stadiumPicked: boolean;
 };
 const FREE_SEAT = "__free";
+const MAX_IMPRESSIONS = 400; // schema.sql の watch_logs.impressions と揃える
 const SEAT_MODES = [{ k: "detail", label: "席種から選ぶ" }, { k: "rough", label: "大まかに選ぶ" }] as const;
 /** 席種から選ぶときのエリアと階層の初期値 */
 const DEFAULT_SEAT = { area: "メイン", tier: "1階中〜後列", seat: "", seatFree: "" } as const;
 
 function blankForm(myTeam: string, stadiumId: string): Form {
   const away = TEAMS.find(t => t.id !== myTeam)!.id;
-  return { date: todayStr(), stadiumId, stadiumPicked: false, home: myTeam, away, hs: "0", as: "0", result: judgeResult(myTeam, myTeam, away, 0, 0) ?? "", ...DEFAULT_SEAT, rough: false, weather: "", view: 0, roof: "屋根あり", distance: "標準", memo: "" };
+  return { date: todayStr(), stadiumId, stadiumPicked: false, home: myTeam, away, hs: "0", as: "0", result: judgeResult(myTeam, myTeam, away, 0, 0) ?? "", ...DEFAULT_SEAT, rough: false, weather: "", view: 0, roof: "屋根あり", distance: "標準", memo: "", impressions: "" };
 }
 
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
@@ -100,6 +101,7 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
     const seatCategory = f.seat === FREE_SEAT ? f.seatFree.trim() : f.seat;
     if (!seatCategory) return setErr(f.rough ? "大まかなエリアを選んでください" : f.seat === FREE_SEAT ? "席種・詳細エリアを入力してください" : "席種・詳細エリアを選んでください");
     if (seatCategory.length > 40 || f.memo.length > 140) return setErr("席種は40文字、メモは140文字までにしてください");
+    if (f.impressions.length > MAX_IMPRESSIONS) return setErr(`観戦メモは${MAX_IMPRESSIONS}文字までにしてください`);
     if (!f.view) return setErr("見やすさを★で評価してください");
     const venue = f.stadiumId === NEW_VENUE ? { name: nv.name.trim(), pref: nv.pref.trim() } : null;
     if (venue && !venue.name) return setErr("「その他」の会場名を入力してください");
@@ -111,7 +113,7 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
       const { date, home, away, area, tier, view, roof, distance } = f;
       const stadiumId = await onSubmit({
         date, stadiumId: f.stadiumId, home, away, hs: +f.hs, as: +f.as, result: f.result || null,
-        area, tier, seatCategory, weather: f.weather, view, roof, distance, memo: f.memo.trim(),
+        area, tier, seatCategory, weather: f.weather, view, roof, distance, memo: f.memo.trim(), impressions: f.impressions.trim(),
       }, venue);
       setNv({ name: "", pref: "" });
       setF({ ...blankForm(myTeam, stadiumId), rough: f.rough }); // 過去の試合を続けて入力しやすいように残す
@@ -219,10 +221,17 @@ export function RecordTab({ myTeam, stadiums, defaultStadium, onSubmit }: Props)
           <Seg options={DISTS} value={f.distance} onChange={v => set('distance', v)} />
         </Field>
 
-        <Field label="ひとことメモ" hint={<span className={f.memo.length > 140 ? 'text-red-600 font-bold' : ''}>{f.memo.length} / 140</span>}>
+        <Field label="座席のひとことメモ" hint={<span className={f.memo.length > 140 ? 'text-red-600 font-bold' : ''}>{f.memo.length} / 140</span>}>
           <textarea value={f.memo} onChange={e => set('memo', e.target.value.slice(0, 140))} rows={3} maxLength={140}
             placeholder="例：前列は迫力満点。夏は西日が強いので帽子必須。"
             className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-3 py-2.5 leading-relaxed" />
+        </Field>
+
+        <Field label="観戦メモ（試合・スタグルの感想）" hint={`${f.impressions.length} / ${MAX_IMPRESSIONS}`}>
+          <textarea value={f.impressions} onChange={e => set('impressions', e.target.value.slice(0, MAX_IMPRESSIONS))} rows={4} maxLength={MAX_IMPRESSIONS} aria-label="観戦メモ・感想"
+            placeholder="例：後半ATの逆転劇が最高だった！モツ煮が絶品でまた食べたい"
+            className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-3 py-2.5 leading-relaxed" />
+          <p className="text-[12px] text-slate-500 mt-1">任意。座席レビューには掲載されません。マイページとシェア用カードに表示されます。</p>
         </Field>
 
         {err && <p className="text-red-700 bg-red-50 rounded-xl px-3 py-2 font-bold text-[14px]" role="alert">{err}</p>}

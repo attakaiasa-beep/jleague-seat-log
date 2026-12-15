@@ -54,6 +54,8 @@ export type WatchLog = SeatRating & {
   as: number;
   /** 応援チームから見た勝敗。null は中立観戦など、勝敗を付けない試合 */
   result: MatchResult | null;
+  /** 試合・スタグルなどの感想（任意）。座席レビューには載せない */
+  impressions: string;
 };
 export type NewWatchLog = Omit<WatchLog, "id">;
 export type NewVenue = { name: string; pref: string };

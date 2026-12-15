@@ -31,7 +31,8 @@ export function WatchLogApp() {
   const [stadiums, setStadiums] = useState<StadiumMap | null>(null);
   const [logs, setLogs] = useState<WatchLog[]>([]);
   const [myTeam, setMyTeamState] = useState(DEFAULT_TEAM);
-  const [stadiumId, setStadiumId] = useState(DEFAULT_STADIUM);
+  const [pickedStadium, setStadiumId] = useState<string | null>(null);
+  const stadiumId = pickedStadium ?? DEFAULT_STADIUM;
   const [reviews, setReviews] = useState<{ stadiumId: string; list: Review[]; error: string | null } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
@@ -109,7 +110,7 @@ export function WatchLogApp() {
   return (
     <div className="max-w-md mx-auto min-h-screen bg-[#eef1ee] relative pb-[84px] shadow-2xl">
       {tab === 'seats' && <SeatsTab reviews={current && current.list} error={current && current.error} myLogIds={myLogIds} stadiums={stadiums} demo={store.demo} stadiumId={stadiumId} setStadiumId={setStadiumId} />}
-      {tab === 'record' && <RecordTab stadiums={stadiums} myTeam={myTeam} onSubmit={submit} defaultStadium={stadiumId} />}
+      {tab === 'record' && <RecordTab stadiums={stadiums} myTeam={myTeam} onSubmit={submit} defaultStadium={pickedStadium ?? T[myTeam].home} />}
       {tab === 'my' && <MyTab account={account} notice={notice} onConnect={store.connectGoogle} onSignOut={signOut} stadiums={stadiums} demo={store.demo} logs={logs} myTeam={myTeam} setMyTeam={setMyTeam} onDelete={del} />}
 
       {toast && (

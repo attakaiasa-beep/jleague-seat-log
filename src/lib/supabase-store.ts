@@ -10,13 +10,14 @@ type SeatRow = { area: Area; tier: Tier; seat_category: string; weather: Weather
 type ReviewRow = SeatRow & { id: string; watch_log_id: string | null; stadium_id: string; match_date: string; author_name: string };
 type LogRow = {
   id: string; match_date: string; stadium_id: string; home_team: string; away_team: string;
-  home_score: number; away_score: number; result: MatchResult | null; seat_reviews: SeatRow;
+  home_score: number; away_score: number; result: MatchResult | null; impressions?: string; seat_reviews: SeatRow;
 };
 
 // created_by は公開していないので、列は必ず明示する（schema.sql の grant を参照）
 const STADIUM_COLS = "id,name,pref,league,clubs,venue_group,station,shinkansen,is_custom,seat_categories";
 const SEAT_COLS = "area,tier,seat_category,weather,view_rating,roof,distance,memo";
 const LOG_COLS = `id,match_date,stadium_id,home_team,away_team,home_score,away_score,result,seat_reviews!inner(${SEAT_COLS})`;
+const LOG_COLS_WITH_IMPRESSIONS = `impressions,${LOG_COLS}`;
 const PAGE = 1000; // Supabase が1回で返す行数の既定上限
 
 const toStadium = (r: StadiumRow): Stadium => ({
@@ -28,7 +29,7 @@ const toSeat = (r: SeatRow) => ({
 });
 const toLog = (r: LogRow): WatchLog => ({
   id: r.id, date: r.match_date, stadiumId: r.stadium_id, home: r.home_team, away: r.away_team,
-  hs: r.home_score, as: r.away_score, result: r.result, ...toSeat(r.seat_reviews),
+  hs: r.home_score, as: r.away_score, result: r.result, impressions: r.impressions ?? "", ...toSeat(r.seat_reviews),
 });
 const toReview = (r: ReviewRow): Review => ({
   id: r.id, logId: r.watch_log_id, stadiumId: r.stadium_id, date: r.match_date, by: r.author_name, ...toSeat(r),
@@ -38,7 +39,7 @@ type Result = { data: unknown; error: { message: string; code?: string } | null 
 async function rows<T>(query: PromiseLike<Result>): Promise<T> {
   const { data, error } = await query;
   // 23514 = DB の check 制約違反
-  if (error) throw new Error(error.code === "23514" ? "使えない値が含まれています。入力内容を確認してください" : error.message);
+  if (error) throw new Error(error.code === "23514" ? "使えない値が含まれています。入力内容を確認してください" : error.message, { cause: error.code });
   return data as T;
 }
 async function allRows<T>(page: (from: number, to: number) => PromiseLike<Result>): Promise<T[]> {
@@ -81,6 +82,13 @@ function oauthError() {
 export function createSupabaseStore(url: string, key: string): Store {
   const returnedError = oauthError();
   const db = createClient(url, key);
+
+  const selectLogs = (cols: string) => allRows<LogRow>((a, b) => db.from("watch_logs").select(cols).order("match_date").order("id").range(a, b));
+  /** watch_logs.impressions を追加する前の DB でも、記録は読めるようにする（42703 = 列がない） */
+  const loadLogs = () => selectLogs(LOG_COLS_WITH_IMPRESSIONS).catch((e: Error) => {
+    if (e.cause !== "42703") throw e;
+    return selectLogs(LOG_COLS);
+  });
 
   async function currentUser() {
     const { data, error } = await db.auth.getSession();
@@ -126,7 +134,7 @@ export function createSupabaseStore(url: string, key: string): Store {
       const account: Account = user ? { kind: user.is_anonymous ? "anonymous" : "google", email: user.email } : { kind: "none" };
       const [stadiums, logs] = await Promise.all([
         allRows<StadiumRow>((a, b) => db.from("stadiums").select(STADIUM_COLS).order("sort_order").order("id").range(a, b)),
-        user ? allRows<LogRow>((a, b) => db.from("watch_logs").select(LOG_COLS).order("match_date").order("id").range(a, b)) : [],
+        user ? loadLogs() : [],
       ]);
       if (!stadiums.length) throw new Error("stadiums テーブルが空です。supabase/schema.sql を実行してください。");
       return { stadiums: stadiums.map(toStadium), logs: logs.map(toLog), account, notice };
@@ -157,8 +165,12 @@ export function createSupabaseStore(url: string, key: string): Store {
           p_home_team: log.home, p_away_team: log.away, p_home_score: log.hs, p_away_score: log.as, p_result: log.result,
           p_area: log.area, p_tier: log.tier, p_seat_category: log.seatCategory, p_weather: log.weather, p_view_rating: log.view, p_roof: log.roof, p_distance: log.distance, p_memo: log.memo,
           p_venue_name: venue?.name ?? null, p_venue_pref: venue?.pref ?? null,
+          ...(log.impressions && { p_impressions: log.impressions }), // 空なら送らない。列を追加する前の DB でも保存できる
         }).single(),
-      );
+      ).catch((e: Error) => {
+        // PGRST202 = 引数の合う関数がない。メモを黙って捨てずに知らせる
+        throw log.impressions && e.cause === "PGRST202" ? new Error("観戦メモは準備中です。観戦メモを空にすると保存できます") : e;
+      });
       storage.set(LAST_POST_KEY, String(Date.now()));
       const stadium = venue
         ? toStadium(await rows<StadiumRow>(db.from("stadiums").select(STADIUM_COLS).eq("id", saved.stadium_id).single()))

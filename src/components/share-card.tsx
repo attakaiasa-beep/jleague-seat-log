@@ -26,6 +26,9 @@ export function ShareCard({ log, stats, myTeam, stadiums }: { log: WatchLog; sta
           </div>
           <div><p className="text-[12px] opacity-80">AWAY</p><p className="text-[22px] font-black leading-tight">{a.short}</p></div>
         </div>
+        {log.impressions && (
+          <p className="mb-2 bg-black/45 rounded-xl px-2.5 py-1.5"><span className="text-[12px] leading-snug line-clamp-2 break-words">{log.impressions}</span></p>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <div className="bg-black/45 rounded-xl p-2.5">
             <p className="text-[11px] opacity-80">観戦勝率</p>

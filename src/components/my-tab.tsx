@@ -133,7 +133,7 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, accou
               <div className="w-14 shrink-0 grid place-items-center text-white" style={{ background: r.c }}>
                 {l.result ? <span className="text-[24px] font-black">{r.label}</span> : <span className="text-[13px] font-black text-center leading-tight">勝敗<br />なし</span>}
               </div>
-              <div className="flex-1 p-3.5">
+              <div className="flex-1 min-w-0 p-3.5">
                 <p className="text-[12px] text-slate-500 font-bold">{fmtDate(l.date)}・{venueName(stadiums[l.stadiumId])}</p>
                 <div className="flex items-center gap-2 mt-1 flex-wrap">
                   <TeamChip id={l.home} /><span className="num text-[22px] font-extrabold">{l.hs} - {l.as}</span><TeamChip id={l.away} />
@@ -142,6 +142,12 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onDelete, demo, accou
                   {l.weather && <WeatherChip w={l.weather} small />}{l.seatCategory && <span className="font-black text-slate-800">{l.seatCategory}</span>}{!isRoughSeat(l) && <span className="font-bold">{l.area}・{l.tier}</span>}<Stars v={l.view} s={13} />
                 </div>
                 {l.memo && <p className="text-[14px] text-slate-700 mt-1.5 leading-relaxed">{l.memo}</p>}
+                {l.impressions && (
+                  <div className="mt-2 bg-amber-50 rounded-xl px-3 py-2">
+                    <p className="text-[11px] font-black text-amber-900">観戦メモ・感想</p>
+                    <p className="text-[14px] text-slate-800 leading-relaxed whitespace-pre-wrap break-words">{l.impressions}</p>
+                  </div>
+                )}
                 <div className="flex gap-2 mt-3">
                   <button onClick={() => { setShare(l); setCopied(false); }} className="flex-1 min-h-[44px] rounded-xl bg-[#14181f] text-white text-[14px] font-bold flex items-center justify-center gap-1.5">
                     <span className="num font-extrabold text-[16px]">𝕏</span>でシェア用カードを表示

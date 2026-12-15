@@ -21,12 +21,12 @@ const REVIEWS: Omit<Review, "logId">[] = [
 export const SEED_REVIEWS: Review[] = REVIEWS.map((r) => ({ ...r, logId: null }));
 
 export const SEED_LOGS: WatchLog[] = [
-  { id: 'm1', date: '2026-03-01', stadiumId: 'saitama', home: 'urawa', away: 'yokohama', hs: 1, as: 2, result: 'W', area: 'ビジターゴール裏', tier: '1階中〜後列', seatCategory: 'ビジター指定席', weather: '晴れ', view: 4, roof: '屋根あり', distance: '近い', memo: '開幕戦で逆転勝ち。ビジター席でも屋根があって快適。' },
-  { id: 'm2', date: '2026-04-12', stadiumId: 'nissan', home: 'yokohama', away: 'kawasaki', hs: 2, as: 2, result: 'D', area: 'ホームゴール裏', tier: '1階前列', seatCategory: 'サポーターズシート', weather: '雨', view: 3, roof: '濡れる', distance: '遠い', memo: '雨でびしょ濡れ。最前列はトラック分ゴールが遠い。' },
-  { id: 'm3', date: '2026-05-17', stadiumId: 'nissan', home: 'yokohama', away: 'kashima', hs: 3, as: 1, result: 'W', area: 'メイン', tier: '2階以上', seatCategory: '2階メイン', weather: '曇り', view: 4, roof: '屋根あり', distance: '標準', memo: '2階からだとビルドアップの形がよく見えた。' },
-  { id: 'm4', date: '2026-07-20', stadiumId: 'suita', home: 'gamba', away: 'yokohama', hs: 1, as: 0, result: 'L', area: 'ビジターゴール裏', tier: '1階前列', seatCategory: 'ビジター指定席', weather: '雨', view: 5, roof: '風向き次第', distance: '近い', memo: '負けたけど距離感は最高。前列は風で少し吹き込む。' },
-  { id: 'm6', date: '2026-10-12', stadiumId: 'v-univ', home: 'kobe', away: 'yokohama', hs: 1, as: 1, result: 'D', area: 'メイン', tier: '1階中〜後列', seatCategory: 'メイン1階', weather: '晴れ', view: 2, roof: '濡れる', distance: '遠い', memo: '天皇杯で初めての会場。トラックが広くて遠いが、メイン中央は日陰。' },
-  { id: 'm5', date: '2026-09-06', stadiumId: 'nissan', home: 'yokohama', away: 'nagoya', hs: 2, as: 0, result: 'W', area: 'バック', tier: '1階中〜後列', seatCategory: '1階バック', weather: '晴れ', view: 3, roof: '濡れる', distance: '遠い', memo: '夏の夜は風が気持ちいい。目線が低めで逆サイドは見づらい。' },
+  { id: 'm1', date: '2026-03-01', stadiumId: 'saitama', home: 'urawa', away: 'yokohama', hs: 1, as: 2, result: 'W', area: 'ビジターゴール裏', tier: '1階中〜後列', seatCategory: 'ビジター指定席', weather: '晴れ', view: 4, roof: '屋根あり', distance: '近い', memo: '開幕戦で逆転勝ち。ビジター席でも屋根があって快適。', impressions: '後半ATの逆転劇が最高だった！モツ煮が絶品でまた食べたい。' },
+  { id: 'm2', date: '2026-04-12', stadiumId: 'nissan', home: 'yokohama', away: 'kawasaki', hs: 2, as: 2, result: 'D', area: 'ホームゴール裏', tier: '1階前列', seatCategory: 'サポーターズシート', weather: '雨', view: 3, roof: '濡れる', distance: '遠い', memo: '雨でびしょ濡れ。最前列はトラック分ゴールが遠い。', impressions: '' },
+  { id: 'm3', date: '2026-05-17', stadiumId: 'nissan', home: 'yokohama', away: 'kashima', hs: 3, as: 1, result: 'W', area: 'メイン', tier: '2階以上', seatCategory: '2階メイン', weather: '曇り', view: 4, roof: '屋根あり', distance: '標準', memo: '2階からだとビルドアップの形がよく見えた。', impressions: '' },
+  { id: 'm4', date: '2026-07-20', stadiumId: 'suita', home: 'gamba', away: 'yokohama', hs: 1, as: 0, result: 'L', area: 'ビジターゴール裏', tier: '1階前列', seatCategory: 'ビジター指定席', weather: '雨', view: 5, roof: '風向き次第', distance: '近い', memo: '負けたけど距離感は最高。前列は風で少し吹き込む。', impressions: '' },
+  { id: 'm6', date: '2026-10-12', stadiumId: 'v-univ', home: 'kobe', away: 'yokohama', hs: 1, as: 1, result: 'D', area: 'メイン', tier: '1階中〜後列', seatCategory: 'メイン1階', weather: '晴れ', view: 2, roof: '濡れる', distance: '遠い', memo: '天皇杯で初めての会場。トラックが広くて遠いが、メイン中央は日陰。', impressions: '' },
+  { id: 'm5', date: '2026-09-06', stadiumId: 'nissan', home: 'yokohama', away: 'nagoya', hs: 2, as: 0, result: 'W', area: 'バック', tier: '1階中〜後列', seatCategory: '1階バック', weather: '晴れ', view: 3, roof: '濡れる', distance: '遠い', memo: '夏の夜は風が気持ちいい。目線が低めで逆サイドは見づらい。', impressions: '' },
 ];
 
 export const SEED_VENUES: Stadium[] = [

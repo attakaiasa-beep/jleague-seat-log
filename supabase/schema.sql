@@ -31,10 +31,14 @@ create table if not exists public.watch_logs (
   home_score smallint not null check (home_score between 0 and 99),
   away_score smallint not null check (away_score between 0 and 99),
   result     text check (result in ('W', 'D', 'L')), -- 応援チームから見た勝敗。null は中立観戦など勝敗なし
+  impressions text not null default '' constraint watch_logs_impressions_check check (char_length(impressions) <= 400), -- 試合・スタグルなどの感想
   created_at timestamptz not null default now(),
   check (home_team <> away_team)
 );
 alter table public.watch_logs alter column result drop not null; -- 勝敗が必須だった版からの更新用
+-- 観戦メモがなかった版からの更新用
+alter table public.watch_logs
+  add column if not exists impressions text not null default '' constraint watch_logs_impressions_check check (char_length(impressions) <= 400);
 create index if not exists watch_logs_user_idx on public.watch_logs (user_id, match_date);
 create index if not exists watch_logs_stadium_idx on public.watch_logs (stadium_id);
 
@@ -74,7 +78,7 @@ grant select (id, name, pref, league, clubs, venue_group, station, shinkansen, s
 grant insert (name, pref, is_custom) on public.stadiums to authenticated;
 
 grant select, delete on public.watch_logs to authenticated;
-grant insert (match_date, stadium_id, home_team, away_team, home_score, away_score, result)
+grant insert (match_date, stadium_id, home_team, away_team, home_score, away_score, result, impressions)
   on public.watch_logs to authenticated;
 
 grant select on public.seat_reviews to anon, authenticated;
@@ -125,11 +129,15 @@ create policy "seat_reviews: 自分の観戦ログにだけ追加" on public.sea
 
 -- ---------- 記録の登録（会場・ログ・レビューを1トランザクションで） ----------
 
+-- 観戦メモ（p_impressions）がなかった版を消す。残すと同名の関数が2つになり、呼び分けられない
+drop function if exists public.create_watch_log(date, text, text, text, smallint, smallint, text, text, text, text, text, smallint, text, text, text, text, text);
+
 create or replace function public.create_watch_log(
   p_match_date date, p_stadium_id text,
   p_home_team text, p_away_team text, p_home_score smallint, p_away_score smallint, p_result text,
   p_area text, p_tier text, p_seat_category text, p_weather text, p_view_rating smallint, p_roof text, p_distance text, p_memo text,
-  p_venue_name text default null, p_venue_pref text default null
+  p_venue_name text default null, p_venue_pref text default null,
+  p_impressions text default null
 )
 returns table (log_id uuid, stadium_id text)
 language plpgsql
@@ -148,8 +156,8 @@ begin
     select s.id into strict v_stadium_id from public.stadiums s where s.name = p_venue_name;
   end if;
 
-  insert into public.watch_logs (match_date, stadium_id, home_team, away_team, home_score, away_score, result)
-  values (p_match_date, v_stadium_id, p_home_team, p_away_team, p_home_score, p_away_score, p_result)
+  insert into public.watch_logs (match_date, stadium_id, home_team, away_team, home_score, away_score, result, impressions)
+  values (p_match_date, v_stadium_id, p_home_team, p_away_team, p_home_score, p_away_score, p_result, coalesce(p_impressions, ''))
   returning id into v_log_id;
 
   insert into public.seat_reviews (watch_log_id, stadium_id, match_date, area, tier, seat_category, weather, view_rating, roof, distance, memo)

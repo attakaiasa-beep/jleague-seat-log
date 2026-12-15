@@ -31,14 +31,19 @@ function splitAjista(log: WatchLog): WatchLog {
   return { ...log, stadiumId: verdy ? "ajista-verdy" : "ajista-tokyo" };
 }
 
+// 観戦メモがなかった頃のログは空欄として扱う
+function normalize(log: WatchLog): WatchLog {
+  return { ...splitAjista(log), impressions: log.impressions ?? "" };
+}
+
 function read(): Data {
   if (memory) return memory;
   try {
     const v = parse(KEY);
-    if (v) return (memory = { ...v, logs: v.logs.map(splitAjista) });
+    if (v) return (memory = { ...v, logs: v.logs.map(normalize) });
     const old = parse(KEY_V1);
     if (old) {
-      write({ ...old, logs: old.logs.map(upgradeV1).map(splitAjista) });
+      write({ ...old, logs: old.logs.map(upgradeV1).map(normalize) });
       localStorage.removeItem(KEY_V1);
       return memory!;
     }
