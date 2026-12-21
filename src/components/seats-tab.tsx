@@ -11,6 +11,7 @@ import { Sheet, Stars, WeatherChip } from "./ui";
 
 const ALL = "すべて";
 const FREE_SEAT = "__free"; // 選択肢にない席種（自由入力）
+const hasMemo = (r: Review) => (r.memo ?? "").trim().length > 0;
 
 type Props = {
   /** 表示中の会場のレビュー。null は読み込み中 */
@@ -43,7 +44,8 @@ export function SeatsTab({ reviews, error, myLogIds, stadiums, stadiumId, setSta
   const list = inStadium
     .filter(r => (area === ALL || r.area === area) && (tier === ALL || r.tier === tier) && (weather === ALL || r.weather === weather)
       && (seat === ALL || (seat === FREE_SEAT ? isFreeSeat(r.seatCategory) : r.seatCategory === seat)))
-    .sort((a, b) => (sort === "view" ? b.view - a.view : 0) || b.date.localeCompare(a.date));
+    // 感想文（メモ）のあるレビューを先に、その中では選んだ並び順のまま
+    .sort((a, b) => Number(hasMemo(b)) - Number(hasMemo(a)) || (sort === "view" ? b.view - a.view : 0) || b.date.localeCompare(a.date));
 
   const avg = inStadium.length ? (inStadium.reduce((s, r) => s + r.view, 0) / inStadium.length) : 0;
   const roofDry = inStadium.length ? Math.round(inStadium.filter(r => r.roof === '屋根あり').length / inStadium.length * 100) : 0;

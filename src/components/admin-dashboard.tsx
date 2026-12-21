@@ -95,6 +95,25 @@ export function AdminDashboard() {
         </Card>
       </div>
 
+      <Card title="各スタジアムの投稿数" note={`会場マスターの全${data.stadiumPosts.length}会場（0件を含む）。多い順、同数はマスター順${data.customPosts ? `・ほかに「その他」の会場へ ${n(data.customPosts)}件` : ""}`}>
+        <div className="max-h-[440px] overflow-y-auto">
+          <table className="w-full text-[14px]">
+            <thead className="sticky top-0 bg-white text-[12px] text-slate-500">
+              <tr><Th left>スタジアム</Th><Th left>リーグ</Th><Th>投稿</Th></tr>
+            </thead>
+            <tbody>
+              {data.stadiumPosts.map((s) => (
+                <tr key={s.id} className={`border-t border-slate-100 ${s.posts ? "font-bold" : "text-slate-500"}`}>
+                  <td className="py-1.5 pr-3">{s.name}</td>
+                  <td className="py-1.5 pr-3 whitespace-nowrap">{s.league}</td>
+                  <td className="py-1.5 text-right tabular-nums">{n(s.posts)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
       <Card title="最新の投稿 20件" note="観戦メモは本人だけに見せる約束なので表示しません">
         {data.latest.length === 0 && <Empty />}
         <div className="overflow-x-auto">
