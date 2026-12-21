@@ -33,7 +33,7 @@ export function AccountCard({ account, notice, onConnect, onSignOut }: Props) {
   const conflict = notice?.tone === "conflict" && account.kind === "anonymous";
 
   return (
-    <section className="px-4 -mt-3 relative" aria-label="アカウント">
+    <section className="px-4 pt-5" aria-label="アカウント">
       <div className="bg-white rounded-3xl p-4 shadow-xs">
         {account.kind === "google" ? (
           <div className="flex items-center gap-3">

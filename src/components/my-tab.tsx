@@ -63,9 +63,7 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onEdit, onDelete, dem
         </div>
       </header>
 
-      {account && <AccountCard account={account} notice={notice} onConnect={onConnect} onSignOut={onSignOut} />}
-
-      <section className={`px-4 relative grid grid-cols-2 gap-3 ${account ? "mt-3" : "-mt-3"}`}>
+      <section className="px-4 -mt-3 relative grid grid-cols-2 gap-3">
         <div className="bg-white rounded-3xl p-4 shadow-xs">
           <p className="text-[13px] font-bold text-slate-500">通算観戦</p>
           <p className="num text-[52px] font-extrabold leading-none mt-1">{stats.n}<span className="text-[18px] text-slate-500 ml-1">試合</span></p>
@@ -153,6 +151,8 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onEdit, onDelete, dem
         })}
         {demo && <p className="text-[12px] text-slate-400 text-center">初期表示のログは試作用のサンプルです</p>}
       </section>
+
+      {account && <AccountCard account={account} notice={notice} onConnect={onConnect} onSignOut={onSignOut} />}
 
       <footer className="px-4 pt-4 text-center">
         <Link href="/privacy" className="inline-flex items-center min-h-[44px] px-3 text-[13px] text-slate-500 underline">プライバシーポリシー</Link>
