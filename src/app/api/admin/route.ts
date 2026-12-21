@@ -36,6 +36,7 @@ export async function GET(request: Request) {
   }
 }
 
+const LEAGUE_ORDER = ["J1", "J2", "J3"];
 const PAGE = 1000; // Supabase が1回で返す行数の既定上限
 type DbError = { message: string; code?: string; details?: string; hint?: string };
 type Page = PromiseLike<{ data: unknown; error: DbError | null }>;
@@ -68,8 +69,9 @@ async function stadiumPosts(db: SupabaseClient) {
   for (const l of logs) count.set(l.stadium_id, (count.get(l.stadium_id) ?? 0) + 1);
   const master = stadiums.filter((s) => !s.is_custom);
   const list = master.map((s) => ({ id: s.id, name: s.name, league: s.league, posts: count.get(s.id) ?? 0 }));
-  // Array.prototype.sort は安定なので、同数はマスター順（sort_order）のまま
-  list.sort((a, b) => b.posts - a.posts);
+  // J1 → J2 → J3 → その他・分類外の順。Array.prototype.sort は安定なので、各リーグ内はマスター順（sort_order）のまま
+  const rank = (league: string) => { const i = LEAGUE_ORDER.indexOf(league); return i < 0 ? LEAGUE_ORDER.length : i; };
+  list.sort((a, b) => rank(a.league) - rank(b.league));
   const masterPosts = list.reduce((n, s) => n + s.posts, 0);
   return { stadiumPosts: list, customPosts: logs.length - masterPosts };
 }

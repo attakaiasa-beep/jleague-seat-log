@@ -95,7 +95,7 @@ export function AdminDashboard() {
         </Card>
       </div>
 
-      <Card title="各スタジアムの投稿数" note={`会場マスターの全${data.stadiumPosts.length}会場（0件を含む）。多い順、同数はマスター順${data.customPosts ? `・ほかに「その他」の会場へ ${n(data.customPosts)}件` : ""}`}>
+      <Card title="各スタジアムの投稿数" note={`会場マスターの全${data.stadiumPosts.length}会場（0件を含む）。J1→J2→J3→その他の順、各リーグ内はマスター順${data.customPosts ? `・ほかに「その他」の会場へ ${n(data.customPosts)}件` : ""}`}>
         <div className="max-h-[440px] overflow-y-auto">
           <table className="w-full text-[14px]">
             <thead className="sticky top-0 bg-white text-[12px] text-slate-500">
