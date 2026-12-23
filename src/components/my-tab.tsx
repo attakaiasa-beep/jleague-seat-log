@@ -5,10 +5,11 @@ import { useCallback, useState } from "react";
 import { textOn } from "@/lib/color";
 import { LEAGUES, LEAGUE_TABS, NEUTRAL, R, T, TEAMS, groupVenues, stadiumsOf, venueName } from "@/lib/master-data";
 import { isRoughSeat } from "@/lib/seat-categories";
-import { calcStats, fmtDate } from "@/lib/stats";
+import { calcStats, fmtDate, SEASON_YEAR } from "@/lib/stats";
 import type { Account, AccountNotice, League, StadiumMap, WatchLog } from "@/lib/types";
 import { AccountCard } from "./account-card";
 import { Icon } from "./icon";
+import { SeasonPassPanel } from "./season-pass-panel";
 import { SharePanel } from "./share-panel";
 import { Sheet, Stars, TeamChip, WeatherChip } from "./ui";
 
@@ -30,7 +31,9 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onEdit, onDelete, dem
   const [share, setShare] = useState<WatchLog | null>(null);
   const [conqLg, setConqLg] = useState<League>(() => stadiums[T[myTeam].home]?.league ?? "J1");
   const [err, setErr] = useState("");
+  const [season, setSeason] = useState(false);
   const closeShare = useCallback(() => setShare(null), []);
+  const closeSeason = useCallback(() => setSeason(false), []);
   const stats = calcStats(logs, stadiums);
   const leagueVenues = Object.fromEntries(LEAGUES.map(lg => [lg, groupVenues(stadiumsOf(stadiums, lg)).size]));
   const homeVenueCount = LEAGUES.reduce((n, lg) => n + leagueVenues[lg], 0);
@@ -112,6 +115,17 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onEdit, onDelete, dem
         </div>
       </section>
 
+      <section className="px-4 pt-4">
+        <button type="button" onClick={() => setSeason(true)} className="w-full min-h-[56px] rounded-3xl bg-[#16325c] text-white px-4 py-3 flex items-center gap-3 text-left shadow-xs">
+          <span className="w-10 h-10 rounded-xl bg-white/15 grid place-items-center shrink-0"><Icon n="cal" s={20} /></span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-[15px] font-black">{SEASON_YEAR}年の観戦まとめを作る</span>
+            <span className="block num text-[13px] font-extrabold tracking-wider text-white/70">{SEASON_YEAR} SEASON PASS</span>
+          </span>
+          <span className="num font-extrabold text-[16px]" aria-hidden="true">𝕏</span>
+        </button>
+      </section>
+
       <section className="px-4 pt-5 space-y-3">
         <h2 className="text-[18px] font-black">観戦ログ</h2>
         {err && <p className="text-red-700 bg-red-50 rounded-xl px-3 py-2 font-bold text-[14px]" role="alert">{err}</p>}
@@ -160,6 +174,9 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onEdit, onDelete, dem
 
       <Sheet open={!!share} onClose={closeShare} title="シェア用カード" dark>
         {share && <SharePanel key={share.id} log={share} stats={stats} stadiums={stadiums} />}
+      </Sheet>
+      <Sheet open={season} onClose={closeSeason} title={`${SEASON_YEAR} SEASON PASS`} dark>
+        <SeasonPassPanel logs={logs} stadiums={stadiums} myTeam={myTeam} />
       </Sheet>
     </div>
   );

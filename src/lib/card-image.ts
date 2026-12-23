@@ -6,7 +6,7 @@ import type { Area, Stadium, WatchLog } from "./types";
 
 // シェア用カード（記念チケット半券風）を Canvas に描いて PNG にする。
 // HTML を画像に変換する方式は、iOS Safari で文字が欠けたり影や角丸が崩れたりするので使わない。
-// 実際の入場券と誤認される要素（QR・バーコード・番号・価格など）と、公式エンブレム・ロゴは載せないこと。
+// 実際の入場券と誤認される要素（QR・読み取れるバーコード・番号・価格など）と、公式エンブレム・ロゴは載せないこと。
 
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 675;
@@ -15,17 +15,17 @@ const NOTCH = 31; // 切り欠きの半径
 const PAD = 42;
 
 const INK = "#1c1a17";
-const MUTED = "rgba(28,26,23,.62)";
+export const MUTED = "rgba(28,26,23,.62)";
 const TINT = "rgba(28,26,23,.07)";
 const BACKDROP = "#0b0f14"; // 角と切り欠きの色。透明にすると、投稿先によって白や黒に変わってしまう
 
-type Ctx = CanvasRenderingContext2D;
+export type Ctx = CanvasRenderingContext2D;
 
 // ---------- 文字 ----------
 
 /** jp: 日本語も入る本文用 / num: 英数字だけの見出し・数字用 */
 type Face = "jp" | "num";
-type TextStyle = { size: number; weight: number; face?: Face; color?: string; align?: "left" | "center" | "right"; tracking?: number };
+export type TextStyle = { size: number; weight: number; face?: Face; color?: string; align?: "left" | "center" | "right"; tracking?: number };
 
 function family(face: Face) {
   const css = getComputedStyle(document.documentElement);
@@ -34,14 +34,14 @@ function family(face: Face) {
 }
 const fontOf = ({ size, weight, face = "jp" }: TextStyle) => `${weight} ${size}px ${family(face)}`;
 
-const graphemes = (s: string) => [...new Intl.Segmenter("ja", { granularity: "grapheme" }).segment(s)].map((x) => x.segment);
+export const graphemes = (s: string) => [...new Intl.Segmenter("ja", { granularity: "grapheme" }).segment(s)].map((x) => x.segment);
 
-function widthOf(c: Ctx, s: string, st: TextStyle) {
+export function widthOf(c: Ctx, s: string, st: TextStyle) {
   c.font = fontOf(st);
   return c.measureText(s).width + (st.tracking ?? 0) * Math.max(0, graphemes(s).length - 1);
 }
 /** cy は文字の上下中央 */
-function text(c: Ctx, s: string, x: number, cy: number, st: TextStyle) {
+export function text(c: Ctx, s: string, x: number, cy: number, st: TextStyle) {
   const w = widthOf(c, s, st);
   const left = st.align === "center" ? x - w / 2 : st.align === "right" ? x - w : x;
   const y = cy + st.size * (st.face === "num" ? 0.35 : 0.38);
@@ -55,9 +55,17 @@ function text(c: Ctx, s: string, x: number, cy: number, st: TextStyle) {
   }
 }
 /** width に収まるところまで文字を小さくする */
-function shrink(c: Ctx, s: string, st: TextStyle, width: number): TextStyle {
+export function shrink(c: Ctx, s: string, st: TextStyle, width: number): TextStyle {
   const w = widthOf(c, s, st);
   return w > width ? { ...st, size: (st.size * width) / w } : st;
+}
+
+/** width に収まらないときは末尾を「…」にして1行に収める */
+export function ellipsis(c: Ctx, s: string, st: TextStyle, width: number) {
+  if (widthOf(c, s, st) <= width) return s;
+  const g = graphemes(s);
+  while (g.length && widthOf(c, g.join("") + "…", st) > width) g.pop();
+  return g.join("").trimEnd() + "…";
 }
 
 const NO_HEAD = /^[、。，．,.!?！？）」』】・ー〜…ぁぃぅぇぉっゃゅょァィゥェォッャュョ]/;
@@ -109,7 +117,7 @@ function seatLines(c: Ctx, seat: string, width: number) {
 
 // ---------- 図形 ----------
 
-function box(c: Ctx, x: number, y: number, w: number, h: number, r: number | number[], fill: string) {
+export function box(c: Ctx, x: number, y: number, w: number, h: number, r: number | number[], fill: string) {
   c.beginPath();
   c.roundRect(x, y, w, h, r);
   c.fillStyle = fill;
@@ -124,8 +132,10 @@ const ICONS = {
   rain: "M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242M16 14v6M8 14v6M12 16v6",
   wind: "M12.8 19.6A2 2 0 1 0 14 16H2M17.5 8a2.5 2.5 0 1 1 2 4H2M9.8 4.4A2 2 0 1 1 11 8H2",
   dist: "m18 8 4 4-4 4M2 12h20m-16-4-4 4 4 4",
+  // スタジアム（すり鉢と屋根の旗）。lucide には無いので自作
+  stadium: "M2 10a10 4 0 1 0 20 0a10 4 0 1 0-20 0M2 10v5a10 4 0 0 0 20 0v-5M7 10a5 1.6 0 1 0 10 0a5 1.6 0 1 0-10 0M6 6.6V3l2.5 1L6 5M18 6.6V3l2.5 1L18 5M12 6V2.5l2.5 1L12 4.5",
 };
-function icon(c: Ctx, name: keyof typeof ICONS, x: number, cy: number, size: number, color = INK, fill?: string) {
+export function icon(c: Ctx, name: keyof typeof ICONS, x: number, cy: number, size: number, color = INK, fill?: string) {
   const path = new Path2D(ICONS[name]);
   c.save();
   c.translate(x, cy - size / 2);
@@ -267,24 +277,25 @@ function drawSeat(c: Ctx, log: WatchLog) {
   text(c, "(UNOFFICIAL FAN APP)", cx, 651, foot);
 }
 
-/** 1200×675 の PNG を作る */
-export async function renderCard(log: WatchLog, stadium: Stadium): Promise<Blob> {
-  const venue = venueName(stadium);
-  // 日本語フォントは文字範囲ごとに分かれているので、カードで使う文字を渡して必要な分だけ読み込む。
-  // 読み込めなかったときは端末の標準フォントで描く
-  const chars = [venue, T[log.home].short, T[log.away].short, log.impressions, log.seatCategory, seatPlace(log), log.roof, log.distance, "観戦の記念見やすさピッチ…"].join("");
+/** 日本語フォントは文字範囲ごとに分かれているので、カードで使う文字を渡して必要な分だけ読み込む。
+ *  読み込めなかったときは端末の標準フォントで描く */
+export async function loadFonts(chars: string) {
   await Promise.allSettled([
     ...[500, 700, 900].map((w) => document.fonts.load(`${w} 40px ${family("jp")}`, chars)),
-    ...[600, 800].map((w) => document.fonts.load(`${w} 40px ${family("num")}`, "0123456789.-()AZ")),
+    ...[600, 800].map((w) => document.fonts.load(`${w} 40px ${family("num")}`, "0123456789.-()@#&★AZ")),
   ]);
+}
 
+/** 半券風の台紙（紙・ミシン目・切り欠き）に draw で中身を描いて、1200×675 の PNG にする */
+export function renderTicket(split: number, draw: (c: Ctx) => void, opts: { backdrop?: string; stub?: string } = {}): Promise<Blob> {
+  const backdrop = opts.backdrop ?? BACKDROP;
   const canvas = document.createElement("canvas");
   canvas.width = CARD_WIDTH;
   canvas.height = CARD_HEIGHT;
   const c = canvas.getContext("2d");
   if (!c) throw new Error("Canvas を使えません");
 
-  c.fillStyle = BACKDROP;
+  c.fillStyle = backdrop;
   c.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
   c.save();
   c.beginPath();
@@ -304,28 +315,37 @@ export async function renderCard(log: WatchLog, stadium: Stadium): Promise<Blob>
     c.lineTo(x + 315, CARD_HEIGHT);
   }
   c.stroke();
-  c.fillStyle = "rgba(180,146,90,.09)";
-  c.fillRect(SPLIT, 0, CARD_WIDTH - SPLIT, CARD_HEIGHT);
+  c.fillStyle = opts.stub ?? "rgba(180,146,90,.09)";
+  c.fillRect(split, 0, CARD_WIDTH - split, CARD_HEIGHT);
 
-  drawMatch(c, log, venue);
-  drawSeat(c, log);
+  draw(c);
 
   c.strokeStyle = "rgba(28,26,23,.38)"; // ミシン目
   c.lineWidth = 5;
   c.setLineDash([13, 10]);
   c.beginPath();
-  c.moveTo(SPLIT, NOTCH + 12);
-  c.lineTo(SPLIT, CARD_HEIGHT - NOTCH - 12);
+  c.moveTo(split, NOTCH + 12);
+  c.lineTo(split, CARD_HEIGHT - NOTCH - 12);
   c.stroke();
   c.restore();
-  c.fillStyle = BACKDROP;
+  c.fillStyle = backdrop;
   for (const y of [0, CARD_HEIGHT]) {
     c.beginPath();
-    c.arc(SPLIT, y, NOTCH, 0, Math.PI * 2);
+    c.arc(split, y, NOTCH, 0, Math.PI * 2);
     c.fill();
   }
 
   return new Promise((resolve, reject) => canvas.toBlob((b) => b ? resolve(b) : reject(new Error("PNGに変換できませんでした")), "image/png"));
+}
+
+/** 1200×675 の PNG を作る */
+export async function renderCard(log: WatchLog, stadium: Stadium): Promise<Blob> {
+  const venue = venueName(stadium);
+  await loadFonts([venue, T[log.home].short, T[log.away].short, log.impressions, log.seatCategory, seatPlace(log), log.roof, log.distance, "観戦の記念見やすさピッチ…"].join(""));
+  return renderTicket(SPLIT, (c) => {
+    drawMatch(c, log, venue);
+    drawSeat(c, log);
+  });
 }
 
 export function cardFileName(log: WatchLog, stadium: Stadium) {
