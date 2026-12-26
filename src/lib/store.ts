@@ -6,7 +6,13 @@ export interface Store {
   /** true: Supabase 未接続。サンプルデータとブラウザ内保存で動く */
   demo: boolean;
   /** account が null なら、アカウント連携を使えない（デモモード） */
-  load(): Promise<{ stadiums: Stadium[]; logs: WatchLog[]; account: Account | null; notice: AccountNotice | null }>;
+  load(): Promise<{
+    stadiums: Stadium[]; logs: WatchLog[]; account: Account | null; notice: AccountNotice | null;
+    /** アカウントに保存した応援クラブ。null は連携済みで未保存、undefined は未連携または読み込めなかった */
+    team?: string | null;
+  }>;
+  /** 応援クラブをアカウントに保存する。Google 未連携なら何もしない */
+  saveTeam(id: string): Promise<void>;
   reviews(stadiumId: string): Promise<Review[]>;
   /** venue を渡すと、その会場を登録（同名があれば再利用）してから記録する */
   createLog(log: NewWatchLog, venue: NewVenue | null): Promise<{ log: WatchLog; stadium: Stadium | null }>;

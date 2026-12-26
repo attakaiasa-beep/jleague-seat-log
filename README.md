@@ -44,12 +44,13 @@ npm run dev   # http://localhost:3000
 | `stadiums` | 会場マスター＋ユーザー登録会場 | 全員 |
 | `watch_logs` | 試合・スコア・勝敗・観戦メモ（試合やスタグルの感想） | 本人のみ |
 | `seat_reviews` | 座席の評価（1ログにつき1件） | 全員。投稿者のユーザー id は含まない |
+| `user_settings` | 応援クラブ（Google 連携済みの人だけ） | 本人のみ |
 
 - 最初の記録時に匿名ユーザーを発行する。マイページで Google と連携（`linkIdentity`）すると、ユーザー id はそのままで、別の端末からも同じ記録に戻れる。**連携しないままブラウザのデータを消すと戻れない。**
 - 連携先の Google アカウントに既に記録がある場合は、確認のうえ `issue_transfer` → Google ログイン → `claim_transfer` で、この端末の記録をそのアカウントへまとめる。
 - 勝敗は任意。応援チームが出ない試合などは `watch_logs.result` が null になり、観戦数と制覇数には数えるが、勝率の分母には入れない。
 - 記録は本人だけが `update_watch_log` で修正できる。座席レビューも同時に書き換わる。
-- 応援クラブの設定はブラウザに保存する。
+- 応援クラブの設定はブラウザに保存し、Google 連携済みなら `user_settings` にも保存して別の端末と同期する。両方にあれば `user_settings` を優先し、`user_settings` になければブラウザで選んだクラブを引き継ぐ。
 - 席種・詳細エリアと天気は `seat_reviews` の `seat_category`（自由入力あり）と `weather` に入る。
 - 席種を覚えていない記録は、全会場共通の大まかな区分（`seat-categories.ts` の `ROUGH_SEATS`）で保存できる。区分名を `seat_category` に入れ、`area` は「エリア不明」、`tier` は「1階」も取りうる。エリア不明のレビューは俯瞰図のエリア別平均に入れない。
 - クラブと会場は `src/lib/master-data.ts`、会場ごとの席種は `src/lib/seat-categories.ts` にある。直したら `npm run db:sql` で `supabase/` の SQL に反映し、`schema.sql` を再実行する。

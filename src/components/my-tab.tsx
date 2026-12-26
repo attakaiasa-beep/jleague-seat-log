@@ -17,7 +17,7 @@ type Props = {
   logs: WatchLog[];
   stadiums: StadiumMap;
   myTeam: string;
-  setMyTeam: (id: string) => void;
+  setMyTeam: (id: string) => Promise<void>;
   onEdit: (log: WatchLog) => void;
   onDelete: (id: string) => Promise<void>;
   demo: boolean;
@@ -31,6 +31,7 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onEdit, onDelete, dem
   const [share, setShare] = useState<WatchLog | null>(null);
   const [conqLg, setConqLg] = useState<League>(() => stadiums[T[myTeam].home]?.league ?? "J1");
   const [err, setErr] = useState("");
+  const [teamErr, setTeamErr] = useState("");
   const [season, setSeason] = useState(false);
   const closeShare = useCallback(() => setShare(null), []);
   const closeSeason = useCallback(() => setSeason(false), []);
@@ -46,6 +47,10 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onEdit, onDelete, dem
   const accountCard = (className: string) =>
     account && <AccountCard account={account} notice={notice} onConnect={onConnect} onSignOut={onSignOut} className={className} />;
 
+  const changeTeam = async (id: string) => {
+    setTeamErr("");
+    try { await setMyTeam(id); } catch { setTeamErr("応援クラブをアカウントに保存できませんでした。通信状況を確認して、もう一度選び直してください"); }
+  };
   const del = async (id: string) => {
     setErr("");
     try { await onDelete(id); } catch (e) { setErr(`削除できませんでした（${e instanceof Error ? e.message : e}）`); }
@@ -58,7 +63,7 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onEdit, onDelete, dem
         <div className="relative">
           <label className="text-[12px] font-bold opacity-80" htmlFor="myteam">応援クラブ・{me.league}</label>
           <div className="relative w-max max-w-full">
-            <select id="myteam" value={myTeam} onChange={e => setMyTeam(e.target.value)} className="appearance-none bg-transparent text-[26px] font-black pr-8" style={{ color: 'inherit' }}>
+            <select id="myteam" value={myTeam} onChange={e => changeTeam(e.target.value)} className="appearance-none bg-transparent text-[26px] font-black pr-8" style={{ color: 'inherit' }}>
               {LEAGUES.map(lg => (
                 <optgroup key={lg} label={lg} className="text-black">
                   {TEAMS.filter(t => t.league === lg).map(t => <option key={t.id} value={t.id} className="text-black">{t.name}</option>)}
@@ -68,6 +73,7 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onEdit, onDelete, dem
             <Icon n="chev" className="absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
           <p className="text-[13px] opacity-80">勝敗は記録時の「応援チームの勝敗」で集計</p>
+          {teamErr && <p className="mt-2 text-red-700 bg-red-50 rounded-xl px-3 py-2 font-bold text-[13px]" role="alert">{teamErr}</p>}
         </div>
       </header>
 

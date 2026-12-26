@@ -151,6 +151,30 @@ create policy "seat_reviews: 自分の観戦ログの分だけ更新" on public.
       and w.match_date = seat_reviews.match_date
   ));
 
+-- ---------- 利用者の設定（応援クラブ） ----------
+-- Google 連携済みの人の設定を、別の端末でも使えるようにする。本人だけが読み書きできる
+
+create table if not exists public.user_settings (
+  user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  my_team text not null check (char_length(my_team) between 1 and 40) -- クラブの id（src/lib/master-data.ts の TEAM_ROWS）
+);
+alter table public.user_settings enable row level security;
+revoke all on public.user_settings from anon, authenticated;
+grant select on public.user_settings to authenticated;
+grant insert (my_team), update (my_team) on public.user_settings to authenticated; -- 持ち主（user_id）は指定させない
+
+drop policy if exists "user_settings: 本人のみ閲覧" on public.user_settings;
+create policy "user_settings: 本人のみ閲覧" on public.user_settings
+  for select to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists "user_settings: 本人のみ追加" on public.user_settings;
+create policy "user_settings: 本人のみ追加" on public.user_settings
+  for insert to authenticated with check (user_id = (select auth.uid()));
+
+drop policy if exists "user_settings: 本人のみ更新" on public.user_settings;
+create policy "user_settings: 本人のみ更新" on public.user_settings
+  for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
 -- ---------- 記録の登録（会場・ログ・レビューを1トランザクションで） ----------
 
 -- 観戦メモ（p_impressions）がなかった版を消す。残すと同名の関数が2つになり、呼び分けられない

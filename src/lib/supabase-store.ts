@@ -106,6 +106,11 @@ export function createSupabaseStore(url: string, key: string): Store {
     return { log: { ...log, id: saved.log_id, stadiumId: saved.stadium_id }, stadium };
   }
 
+  /** 失敗しても記録は見られるようにする。未保存（null）と区別し、クラウド側を上書きさせない */
+  const loadTeam = () =>
+    rows<{ my_team: string } | null>(db.from("user_settings").select("my_team").maybeSingle()).then((r) => r?.my_team ?? null, () => undefined);
+  let savingTeam: Promise<unknown> = Promise.resolve();
+
   async function currentUser() {
     const { data, error } = await db.auth.getSession();
     if (error) throw new Error(error.message);
@@ -148,12 +153,13 @@ export function createSupabaseStore(url: string, key: string): Store {
       const notice = await (resumed ??= resume());
       const user = await currentUser();
       const account: Account = user ? { kind: user.is_anonymous ? "anonymous" : "google", email: user.email } : { kind: "none" };
-      const [stadiums, logs] = await Promise.all([
+      const [stadiums, logs, team] = await Promise.all([
         allRows<StadiumRow>((a, b) => db.from("stadiums").select(STADIUM_COLS).order("sort_order").order("id").range(a, b)),
         user ? loadLogs() : [],
+        account.kind === "google" ? loadTeam() : undefined,
       ]);
       if (!stadiums.length) throw new Error("stadiums テーブルが空です。supabase/schema.sql を実行してください。");
-      return { stadiums: stadiums.map(toStadium), logs: logs.map(toLog), account, notice };
+      return { stadiums: stadiums.map(toStadium), logs: logs.map(toLog), account, notice, team };
     },
 
     async reviews(stadiumId) {
@@ -199,6 +205,19 @@ export function createSupabaseStore(url: string, key: string): Store {
     async deleteLog(id) {
       // 紐づく seat_reviews は on delete cascade で消える
       await rows(db.from("watch_logs").delete().eq("id", id));
+    },
+
+    saveTeam(id) {
+      // 続けて変更したとき、最後に選んだクラブが残るように順番に保存する
+      const save = savingTeam.then(async () => {
+        const user = await currentUser();
+        if (!user || user.is_anonymous) return;
+        await rows(db.from("user_settings").upsert({ my_team: id }, { onConflict: "user_id" })).catch((e: Error) => {
+          if (e.cause !== "PGRST205") throw e; // PGRST205 = user_settings を追加する前の DB。端末にだけ保存する
+        });
+      });
+      savingTeam = save.catch(() => {});
+      return save;
     },
 
     async connectGoogle(merge) {
