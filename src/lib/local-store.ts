@@ -95,7 +95,6 @@ export const localStore: Store = {
     const data = read();
     write({ ...data, logs: data.logs.filter((l) => l.id !== id) });
   },
-  async saveTeam() {},
   async connectGoogle() {
     throw new Error("デモモードでは連携できません");
   },

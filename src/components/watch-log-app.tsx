@@ -18,16 +18,12 @@ const NAV = [
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** この端末で選んだ応援クラブ。選んだことがなければ null */
 function savedTeam() {
   try {
     const id = localStorage.getItem(TEAM_KEY);
     if (id && T[id]) return id;
   } catch {}
-  return null;
-}
-function rememberTeam(id: string) {
-  try { localStorage.setItem(TEAM_KEY, id); } catch {}
+  return DEFAULT_TEAM;
 }
 
 export function WatchLogApp() {
@@ -46,12 +42,7 @@ export function WatchLogApp() {
   useEffect(() => {
     store.load().then(
       (d) => {
-        const local = savedTeam();
-        const cloud = d.team && T[d.team] ? d.team : null;
-        setMyTeamState(cloud ?? local ?? DEFAULT_TEAM);
-        if (cloud) rememberTeam(cloud);
-        // 連携済みで未保存なら、この端末で選んだクラブを引き継ぐ。初期値のままの端末からは保存しない。失敗しても次に開いたときに再試行する
-        else if (d.team === null && local) store.saveTeam(local).catch(() => {});
+        setMyTeamState(savedTeam());
         setLogs(d.logs);
         setAccount(d.account);
         setNotice(d.notice);
@@ -78,8 +69,7 @@ export function WatchLogApp() {
 
   const setMyTeam = (id: string) => {
     setMyTeamState(id);
-    rememberTeam(id);
-    return store.saveTeam(id);
+    try { localStorage.setItem(TEAM_KEY, id); } catch {}
   };
   // タブを移ると、編集中の内容は破棄する
   const openTab = (k: typeof tab) => {
