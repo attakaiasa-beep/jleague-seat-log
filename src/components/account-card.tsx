@@ -9,6 +9,8 @@ type Props = {
   /** merge: この端末の匿名の記録を、既に使われている Google アカウントへまとめる */
   onConnect: (merge: boolean) => Promise<void>;
   onSignOut: () => Promise<void>;
+  /** 置き場所に合わせた外側の余白・グリッド幅 */
+  className?: string;
 };
 
 function GoogleMark() {
@@ -22,7 +24,7 @@ function GoogleMark() {
   );
 }
 
-export function AccountCard({ account, notice, onConnect, onSignOut }: Props) {
+export function AccountCard({ account, notice, onConnect, onSignOut, className }: Props) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const run = async (action: () => Promise<void>) => {
@@ -33,7 +35,7 @@ export function AccountCard({ account, notice, onConnect, onSignOut }: Props) {
   const conflict = notice?.tone === "conflict" && account.kind === "anonymous";
 
   return (
-    <section className="px-4 pt-5" aria-label="アカウント">
+    <section className={className} aria-label="アカウント">
       <div className="bg-white rounded-3xl p-4 shadow-xs">
         {account.kind === "google" ? (
           <div className="flex items-center gap-3">

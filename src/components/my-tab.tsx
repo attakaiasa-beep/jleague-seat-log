@@ -41,6 +41,11 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onEdit, onDelete, dem
   const sorted = [...logs].sort((a, b) => b.date.localeCompare(a.date));
   const pct = (n: number) => stats.decided ? (n / stats.decided) * 100 : 0;
 
+  // 未連携なら「勝敗内訳」の下、連携済みなら最下部に置く。account が null（認証状態が未確定・デモモード）の間はどちらにも出さない
+  const linked = account?.kind === "google";
+  const accountCard = (className: string) =>
+    account && <AccountCard account={account} notice={notice} onConnect={onConnect} onSignOut={onSignOut} className={className} />;
+
   const del = async (id: string) => {
     setErr("");
     try { await onDelete(id); } catch (e) { setErr(`削除できませんでした（${e instanceof Error ? e.message : e}）`); }
@@ -85,6 +90,7 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onEdit, onDelete, dem
             <span style={{ width: pct(stats.w) + '%', background: R.W.c }} /><span style={{ width: pct(stats.d) + '%', background: R.D.c }} /><span style={{ width: pct(stats.l) + '%', background: R.L.c }} />
           </div>
         </div>
+        {!linked && accountCard("col-span-2")}
         <div className="bg-white rounded-3xl p-4 shadow-xs col-span-2">
           <div className="flex items-baseline justify-between">
             <p className="text-[13px] font-bold text-slate-500 flex items-center gap-1"><Icon n="flag" s={15} />スタジアム制覇</p>
@@ -166,7 +172,7 @@ export function MyTab({ logs, stadiums, myTeam, setMyTeam, onEdit, onDelete, dem
         {demo && <p className="text-[12px] text-slate-400 text-center">初期表示のログは試作用のサンプルです</p>}
       </section>
 
-      {account && <AccountCard account={account} notice={notice} onConnect={onConnect} onSignOut={onSignOut} />}
+      {linked && accountCard("px-4 pt-5")}
 
       <footer className="px-4 pt-4 text-center">
         <Link href="/privacy" className="inline-flex items-center min-h-[44px] px-3 text-[13px] text-slate-500 underline">プライバシーポリシー</Link>
